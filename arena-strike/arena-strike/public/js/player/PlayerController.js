@@ -1,0 +1,178 @@
+// PlayerController: movement + look. No Three.js import; it only writes plain
+// numbers to a camera-like object, so the same rules can run on the server later.
+
+export const PLAYER = {
+  halfWidth: 0.3,
+  heightStand: 1.8,
+  heightCrouch: 1.15,
+  eyeStand: 1.65,
+  eyeCrouch: 1.0,
+  walkSpeed: 5.5,
+  sprintSpeed: 8.2,
+  crouchSpeed: 2.8,
+  groundAccel: 70,
+  airAccel: 14,
+  friction: 12,
+  gravity: 24,
+  jumpSpeed: 8.0,
+  maxFall: 50,
+  stepHeight: 0.3,
+};
+
+const MAX_PITCH = Math.PI / 2 - 0.01;
+
+export class PlayerController {
+  constructor(world) {
+    this.world = world;
+    this.pos = [0, 0, 0];      // feet center
+    this.vel = [0, 0, 0];
+    this.yaw = 0;
+    this.pitch = 0;
+    this.onGround = false;
+    this.crouching = false;
+    this.sprinting = false;
+    this.height = PLAYER.heightStand;
+    this.eye = PLAYER.eyeStand;  // smoothed eye height
+    this.bobTime = 0;
+    this.bobAmount = 0;
+    this.camOffset = 0;   // smooths instant step-ups (camera eases instead of snapping)
+  }
+
+  spawn(x, y, z, yaw = 0) {
+    this.pos = [x, y, z];
+    this.vel = [0, 0, 0];
+    this.yaw = yaw;
+    this.pitch = 0;
+    this.onGround = false;
+    this.crouching = false;
+    this.height = PLAYER.heightStand;
+    this.eye = PLAYER.eyeStand;
+    this.camOffset = 0;
+  }
+
+  get speed() { return Math.hypot(this.vel[0], this.vel[2]); }
+
+  /** Rotate the view by exact angle deltas (radians). yaw > 0 turns left, pitch > 0 looks up. */
+  rotate(dYaw, dPitch) {
+    this.yaw += dYaw;
+    this.pitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, this.pitch + dPitch));
+  }
+
+  /** Mouse look. dx/dy in pixels, sens in radians/pixel. */
+  look(dx, dy, sens) {
+    this.yaw -= dx * sens;
+    this.pitch -= dy * sens;
+    this.pitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, this.pitch));
+  }
+
+  /**
+   * Advance simulation by dt (call with small fixed-ish steps).
+   * cmd = { forward, right, jump, sprint, crouch } where forward/right in [-1,1].
+   */
+  update(dt, cmd) {
+    // --- Crouch (can't stand up if something is overhead) ---
+    if (cmd.crouch) {
+      this.crouching = true;
+    } else if (this.crouching) {
+      const test = [this.pos[0], this.pos[1], this.pos[2]];
+      if (!this.world.overlaps(test, PLAYER.halfWidth, PLAYER.heightStand)) this.crouching = false;
+    }
+    this.height = this.crouching ? PLAYER.heightCrouch : PLAYER.heightStand;
+
+    // --- Wish direction in world space ---
+    const sin = Math.sin(this.yaw), cos = Math.cos(this.yaw);
+    // yaw 0 faces -Z. forward = (-sin, -cos); right = (cos, -sin)
+    let wx = -sin * cmd.forward + cos * cmd.right;
+    let wz = -cos * cmd.forward - sin * cmd.right;
+    const wl = Math.hypot(wx, wz);
+    if (wl > 1e-6) { wx /= wl; wz /= wl; } else { wx = 0; wz = 0; }
+
+    this.sprinting = cmd.sprint && !this.crouching && cmd.forward > 0.1 && this.onGround;
+    let maxSpeed = PLAYER.walkSpeed;
+    if (this.crouching) maxSpeed = PLAYER.crouchSpeed;
+    else if (cmd.sprint && cmd.forward > 0.1) maxSpeed = PLAYER.sprintSpeed;
+    maxSpeed *= cmd.speedMult ?? 1;   // weapon weight / aiming down sights
+
+    // --- Horizontal velocity ---
+    const hasInput = wl > 1e-6;
+    if (this.onGround) {
+      // Friction when no input
+      if (!hasInput) {
+        const sp = this.speed;
+        if (sp > 0) {
+          const drop = Math.min(sp, PLAYER.friction * Math.max(sp, 2) * dt);
+          const k = (sp - drop) / sp;
+          this.vel[0] *= k; this.vel[2] *= k;
+        }
+      } else {
+        this._approach(wx * maxSpeed, wz * maxSpeed, PLAYER.groundAccel * dt);
+      }
+    } else if (hasInput) {
+      // Air control: gentle steering, never exceeds the greater of maxSpeed / current speed
+      const cur = this.speed;
+      const target = Math.max(maxSpeed, cur);
+      const tx = wx * target, tz = wz * target;
+      this._approach(tx, tz, PLAYER.airAccel * dt);
+      const sp = this.speed;
+      if (sp > target) { const k = target / sp; this.vel[0] *= k; this.vel[2] *= k; }
+    }
+
+    // --- Vertical ---
+    if (cmd.jump && this.onGround && !this.crouching) {
+      this.vel[1] = PLAYER.jumpSpeed;
+      this.onGround = false;
+    }
+    this.vel[1] -= PLAYER.gravity * dt;
+    if (this.vel[1] < -PLAYER.maxFall) this.vel[1] = -PLAYER.maxFall;
+
+    // --- Move with collision ---
+    const delta = [this.vel[0] * dt, this.vel[1] * dt, this.vel[2] * dt];
+    const before = [this.pos[0], this.pos[2]];
+    const r = this.world.moveBox(this.pos, PLAYER.halfWidth, this.height, delta, {
+      stepHeight: PLAYER.stepHeight,
+      grounded: this.onGround,
+      vy: this.vel[1],
+    });
+    // Keep the camera where it was after a step-up, then ease it to the new height.
+    this.camOffset -= r.stepDy;
+    this.camOffset *= Math.exp(-dt * 16);
+    if (Math.abs(this.camOffset) < 1e-4) this.camOffset = 0;
+    if (r.hitX) this.vel[0] = 0;
+    if (r.hitZ) this.vel[2] = 0;
+    if (r.hitY) this.vel[1] = 0;
+    // Landing; also stay grounded when walking down tiny steps (vel kept at 0 by gravity+floor).
+    this.onGround = r.onGround;
+
+    // Safety net: fell out of the world.
+    if (this.pos[1] < -50) this.spawn(0, 1, 0, this.yaw);
+
+    // --- Smooth eye height + head bob ---
+    const targetEye = this.crouching ? PLAYER.eyeCrouch : PLAYER.eyeStand;
+    this.eye += (targetEye - this.eye) * Math.min(1, dt * 14);
+    const moved = Math.hypot(this.pos[0] - before[0], this.pos[2] - before[1]) / Math.max(dt, 1e-6);
+    const bobTarget = this.onGround ? Math.min(1, moved / PLAYER.walkSpeed) : 0;
+    this.bobAmount += (bobTarget - this.bobAmount) * Math.min(1, dt * 10);
+    this.bobTime += dt * (moved > 0.1 ? (this.sprinting ? 12 : 9) : 0);
+  }
+
+  _approach(tx, tz, maxDelta) {
+    const dx = tx - this.vel[0], dz = tz - this.vel[2];
+    const dl = Math.hypot(dx, dz);
+    if (dl <= maxDelta || dl < 1e-6) { this.vel[0] = tx; this.vel[2] = tz; return; }
+    this.vel[0] += (dx / dl) * maxDelta;
+    this.vel[2] += (dz / dl) * maxDelta;
+  }
+
+  /**
+   * Write position/rotation to anything with position.set / rotation.set.
+   * extra: { pitch, yaw, roll } view offsets (recoil, damage flinch) and { y } vertical offset (death cam).
+   */
+  applyToCamera(camera, extra = null) {
+    const bobY = Math.sin(this.bobTime * 2) * 0.035 * this.bobAmount;
+    const bobX = Math.cos(this.bobTime) * 0.02 * this.bobAmount;
+    const ex = extra || {};
+    camera.position.set(this.pos[0], this.pos[1] + this.eye + bobY + this.camOffset + (ex.y || 0), this.pos[2]);
+    const pitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, this.pitch + (ex.pitch || 0)));
+    camera.rotation.set(pitch, this.yaw + (ex.yaw || 0), bobX * 0.15 + (ex.roll || 0), 'YXZ');
+  }
+}

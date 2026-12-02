@@ -1,0 +1,658 @@
+// SHADOWSTRIKE client bootstrap + game loop (M2: combat).
+import * as THREE from 'three';
+import { GameRenderer } from './core/Renderer.js';
+import { Input } from './core/Input.js';
+import { PlayerController, PLAYER } from './player/PlayerController.js';
+import { buildTestArena } from './world/TestArena.js';
+import { WeaponManager } from './combat/WeaponManager.js';
+import { Effects } from './combat/Effects.js';
+import { ViewModel } from './combat/ViewModel.js';
+import { Dummy } from './combat/Dummy.js';
+import { Health } from './combat/Health.js';
+import { HUD } from './ui/HUD.js';
+import { Sfx } from './audio/Sfx.js';
+import { buildLobby } from './world/Lobby.js';
+import { loadProfile, saveProfile } from './profile/Profile.js';
+import { LoadoutUI } from './ui/LoadoutUI.js';
+import { PRIMARIES, SECONDARIES, DEFAULT_LOADOUT } from '../../shared/weapons.js';
+import { Deathmatch, assignSpawns } from '../../shared/modes/Deathmatch.js';
+import { GunGame, GG_LADDER } from '../../shared/modes/GunGame.js';
+import { getWeapon } from '../../shared/weapons.js';
+import { SandboxStats } from '../../shared/sandboxStats.js';
+import { DmHud } from './ui/DmHud.js';
+import { Net } from './net/Net.js';
+import { RemotePlayers } from './net/RemotePlayers.js';
+
+const MAX_STEP = 1 / 120;   // physics substep (prevents tunneling at low FPS)
+const MAX_FRAME = 0.1;      // clamp huge frame gaps (tab switches)
+const BASE_FOV = 80;
+const RESPAWN_SECONDS = 3;
+
+const $ = (id) => document.getElementById(id);
+const lerp = (a, b, t) => a + (b - a) * t;
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+const ease = (t) => t * t * (3 - 2 * t);
+
+try {
+  const canvas = $('game');
+  const gfx = new GameRenderer(canvas);
+  const input = new Input(canvas);
+  const arena = buildTestArena(gfx.scene);
+  const player = new PlayerController(arena.world);
+  const hud = new HUD();
+  const sfx = new Sfx();
+  const fx = new Effects(gfx.scene);
+  const vm = new ViewModel();
+  gfx.onResize = (a) => vm.resize(a);
+  vm.resize(gfx.camera.aspect);
+
+  const dummies = arena.dummies.map((d) => new Dummy(gfx.scene, { ...d, facing: Math.PI }));
+  const health = new Health(100);
+  const me = { name: 'player' };   // identity used so you can never shoot yourself
+
+  // ---------------------------------------------------------------- combat wiring
+  const muzzleCam = new THREE.Vector3(), muzzleWorld = new THREE.Vector3(), tmpDir = new THREE.Vector3();
+  const hooks = {
+    onShot: ({ def, rays, adsT }) => {
+      vm.getMuzzleCameraPos(muzzleCam);
+      muzzleWorld.copy(muzzleCam);
+      gfx.camera.localToWorld(muzzleWorld);
+      if (def.ads.scope && adsT > 0.85) muzzleWorld.copy(gfx.camera.position).add(new THREE.Vector3(0, -0.15, 0));
+      for (const { hit } of rays) {
+        fx.tracer(muzzleWorld, hit.point, def.pellets > 1 ? { width: 0.008, len: 4 } : {});
+        if (hit.type === 'world') fx.impactWorld(hit.point, hit.normal);
+        else if (hit.type === 'target') fx.impactFlesh(hit.point, hit.normal);
+      }
+      sfx.shoot(def.sound);
+      vm.onFire(def, adsT);
+    },
+    onHit: ({ target, point, damage, head, killed }) => {
+      if (net) return;      // online: hit markers / numbers come from the server's confirmation, not from the local prediction
+      if (mode === 'match' && !dm && !gg && !net) sbStats.record(target, damage, killed, head, last);
+      if (gg && killed && target.id) { if (gg.recordKill(ME_ID, target.id, { weapon: weapons.current?.def.name, headshot: head })) dmKills++; }
+      if (dm && killed && target.id) { if (dm.recordKill(ME_ID, target.id, { weapon: weapons.current?.def.name, headshot: head })) dmKills++; }
+      hud.hitMarker(head, killed);
+      fx.damageNumber(point, damage, { head, killed });
+      sfx.hit(head, killed);
+    },
+    onEmpty: () => sfx.empty(),
+    onReloadStart: (def) => sfx.reload(def),
+    onShell: () => sfx.shell(),
+    onSwitch: (def, slot, initial) => {
+      vm.setWeapon(def);
+      if (def) vm.equip(def.equipTime);
+      if (!initial) sfx.switchWeapon();
+    },
+  };
+  const weapons = new WeaponManager({ world: arena.world, targets: dummies, owner: me, hooks });
+  weapons.setLoadout(DEFAULT_LOADOUT, performance.now() / 1000);
+
+  // ---------------------------------------------------------------- player state
+  let dead = false, deathAt = 0, deathT = 0;
+  const view = { pitch: 0, yaw: 0, roll: 0, y: 0 };   // extra camera offsets (recoil is added on top)
+  let flinchRoll = 0, flinchPitch = 0;
+
+  function spawnPlayer() {
+    const sp = arena.spawnPoints[0];
+    player.spawn(sp.x, sp.y, sp.z, sp.yaw);
+  }
+  spawnPlayer();
+
+  // ---------------------------------------------------------------- lobby <-> match
+  // The lobby is its own scene + collision world. Portals send you to a match; the pause menu sends you back.
+  // Until M4-M6 all three modes load the same practice arena (labelled honestly on screen).
+  const profile = loadProfile();
+  const lobbyScene = new THREE.Scene();
+  const matchScene = gfx.scene;
+  const lobby = buildLobby(lobbyScene, { loadout: profile.loadout, username: profile.username, stats: profile.stats });
+  const MODES = {
+    deathmatch: { name: 'DEATHMATCH', note: 'stand-in targets (no AI) until multiplayer in M7' },
+    gungame: { name: 'GUN GAME', note: 'stand-in targets (no AI) until multiplayer in M7' },
+    sandbox: { name: 'SANDBOX', note: 'infinite ammo, free weapon swaps, live damage stats' },
+  };
+  let mode = 'lobby', nearSpot = null;
+
+  // ---- Deathmatch (M4) ----
+  // Rules live in shared/modes/Deathmatch.js (pure, server-ready). Until real players exist (M7) the opponents are
+  // stationary stand-in dummies: they do NOT move or shoot. They only exist so rounds, kills and spawns can be played.
+  const dmHud = new DmHud();
+  const DM_BOTS = 3;
+  const dmBots = Array.from({ length: DM_BOTS }, (_, i) => {
+    const b = new Dummy(matchScene, { x: 0, z: 0, facing: Math.PI });
+    b.respawnDelay = Infinity;     // they come back only when the next round starts
+    b.group.visible = false; b.id = 'bot' + (i + 1); b.name = 'Stand-in ' + (i + 1);
+    return b;
+  });
+  // ---- Sandbox (M6) ----
+  const sbStats = new SandboxStats();
+  const dummyPaths = dummies.map((d) => d.path);
+  let dummiesMove = true;
+  const f1 = (n) => (n == null ? '--' : n.toFixed(1)), f2 = (n) => (n == null ? '--' : n.toFixed(2) + 's');
+  function sandboxPanel(now) {
+    const st = weapons.stats, w = weapons.current;
+    const set = (id, v) => { const e = $(id); if (e.textContent !== v) e.textContent = v; };
+    set('sb-weapon', w ? w.def.name : '--');
+    set('sb-dps', f1(sbStats.dps(now))); set('sb-peak', f1(sbStats.peak));
+    const lh = sbStats.lastHit; set('sb-last', lh ? `${Math.round(lh.damage)}${lh.head ? ' HEAD' : ''}${lh.killed ? ' KILL' : ''}` : '--');
+    set('sb-ttk', f2(sbStats.lastTtk)); set('sb-best', f2(sbStats.bestTtk));
+    set('sb-acc', `${st.shotsFired} / ${st.shotsHit}` + (st.shotsFired ? ` (${Math.round(100 * st.shotsHit / st.shotsFired)}%)` : ''));
+    set('sb-dmg', String(Math.round(st.damage))); set('sb-hb', `${Math.round(st.headDamage)} / ${Math.round(st.bodyDamage)}`);
+    set('sb-kills', String(st.kills));
+  }
+  function sandboxReset() { weapons.resetStats(); sbStats.reset(); }
+  function setDummiesMove(on) { dummiesMove = on; dummies.forEach((d, i) => { d.path = on ? dummyPaths[i] : null; if (!on) { d.group.position.x = d.home.x; d.group.position.z = d.home.z; } }); }
+
+  let dm = null, gg = null, dmFrozen = false, dmKills = 0, pendingLobby = null;
+  const wname = (id) => getWeapon(id).name;
+  const GG_NAMES = Object.fromEntries(GG_LADDER.map((id) => [id, wname(id).toUpperCase()]));
+  const ME_ID = 'me';
+
+  function dmStartRound(now) {
+    const ids = [ME_ID, ...dmBots.map((b) => b.id)];
+    const spawns = assignSpawns(ids, arena.dmSpawns);
+    const sp = spawns.get(ME_ID);
+    player.spawn(sp.x, sp.y, sp.z, sp.yaw);
+    dead = false; deathT = 0; health.reset(); hud.setDead(false);
+    weapons.setLoadout(profile.loadout, now); weapons.recoil.reset();
+    dmBots.forEach((b) => {
+      const s = spawns.get(b.id);
+      b.group.position.set(s.x, s.y, s.z); b.home = { x: s.x, y: s.y, z: s.z };
+      b.group.rotation.y = s.yaw + Math.PI;    // face the middle (dummy front is +z)
+      b.group.visible = true; b.reset();
+    });
+  }
+
+  // Gun Game: the weapon is dictated by your ladder level; slot 2 stays empty.
+  function ggGiveWeapon(now) {
+    const id = gg.weaponFor(ME_ID);
+    weapons.setWeapon(1, id, now); weapons.setWeapon(2, null, now);
+    if (weapons.slot !== 1) weapons.switchTo(1, now);
+    weapons.refillAll();
+  }
+  function ggStartMatch(now) {
+    const spawns = assignSpawns([ME_ID, ...dmBots.map((b) => b.id)], arena.dmSpawns);
+    const sp = spawns.get(ME_ID);
+    player.spawn(sp.x, sp.y, sp.z, sp.yaw);
+    dead = false; deathT = 0; health.reset(); hud.setDead(false);
+    weapons.setLoadout({ primary: gg.weaponFor(ME_ID), secondary: null }, now); weapons.recoil.reset();
+    dmBots.forEach((b) => {
+      const s = spawns.get(b.id);
+      b.group.position.set(s.x, s.y, s.z); b.home = { x: s.x, y: s.y, z: s.z };
+      b.group.rotation.y = s.yaw + Math.PI; b.group.visible = true; b.reset();
+    });
+  }
+  function ggEvents(events, now) {
+    for (const e of events) {
+      if (e.type === 'countdown') { ggStartMatch(now); dmFrozen = true; }
+      else if (e.type === 'start') { dmFrozen = false; sfx.respawn(); }
+      else if (e.type === 'seriesEnd') seriesWinner = e.winnerName;
+      else if (e.type === 'seriesOver') pendingLobby = `MATCH OVER - ${seriesWinner ?? 'SOMEONE'} REACHED 3 WINS`;
+      else if (e.type === 'elimination') {
+        dmHud.feed(e, ME_ID);
+        if (e.killerId === ME_ID) { ggGiveWeapon(now); }
+      } else if (e.type === 'matchEnd') {
+        const won = e.winnerId === ME_ID;
+        profile.stats.kills += dmKills; if (won) profile.stats.wins++; else profile.stats.losses++;
+        profile.stats.xp += dmKills * 10 + (won ? 50 : 10);
+        dmKills = 0; saveProfile(profile);
+      }
+    }
+  }
+
+  function dmEvents(events, now) {
+    for (const e of events) {
+      if (e.type === 'roundCountdown') { dmStartRound(now); dmFrozen = true; }
+      else if (e.type === 'roundStart') { dmFrozen = false; sfx.respawn(); }
+      else if (e.type === 'seriesEnd') seriesWinner = e.winnerName;
+      else if (e.type === 'seriesOver') pendingLobby = `MATCH OVER - ${seriesWinner ?? 'SOMEONE'} REACHED 3 WINS`;
+      else if (e.type === 'elimination') dmHud.feed(e, ME_ID);
+      else if (e.type === 'roundEnd') {
+        const won = e.winnerId === ME_ID, draw = e.winnerId == null;
+        profile.stats.kills += dmKills;
+        if (!draw) { if (won) profile.stats.wins++; else profile.stats.losses++; }
+        profile.stats.xp += dmKills * 10 + (won ? 50 : 10);   // simple placeholder-free award: 10 per kill, 50 win / 10 participation
+        dmKills = 0;
+        saveProfile(profile);
+      }
+    }
+  }
+
+  // ---- loadout screen (opened at the loadout station) ----
+  let loadoutOpen = false, loadoutTargetYaw = 0;
+  const loadoutUI = new LoadoutUI({ slots: $('lo-slots'), options: $('lo-options'), note: $('lo-note') }, profile,
+    (lo) => { saveProfile(profile); lobby.setLoadout(lo); });
+  function openLoadout() {
+    loadoutOpen = true; loadoutUI.open();
+    const st = lobby.stations.loadout;
+    loadoutTargetYaw = Math.atan2(-(st.x - player.pos[0]), -(st.z - player.pos[2])) - 0.3;   // pedestal sits left of the panel
+    document.body.classList.add('loadout-open');
+    setPrompt('');
+    document.exitPointerLock?.();
+  }
+  function closeLoadout(relock) {
+    loadoutOpen = false;
+    document.body.classList.remove('loadout-open');
+    if (relock) { sfx.init(); input.requestLock(); }
+  }
+  $('lo-close').addEventListener('click', () => closeLoadout(true));
+  document.addEventListener('keydown', (e) => { if (e.code === 'Escape' && loadoutOpen) closeLoadout(false); });
+
+  function setPrompt(text) {
+    const el = $('prompt');
+    el.textContent = text || '';
+    el.classList.toggle('on', !!text);
+  }
+
+  function enterLobby() {
+    stopOnline();
+    mode = 'lobby'; nearSpot = null; dead = false; deathT = 0;
+    dm = null; gg = null; dmFrozen = false; dmKills = 0; dmHud.show(false); dmBots.forEach((b) => { b.group.visible = false; }); dummies.forEach((d) => { d.group.visible = true; });
+    loadoutOpen = false; document.body.classList.remove('loadout-open');
+    gfx.scene = lobbyScene; lobbyScene.add(gfx.camera);
+    player.world = lobby.world;
+    player.spawn(lobby.spawn.x, lobby.spawn.y, lobby.spawn.z, lobby.spawn.yaw);
+    gfx.camera.fov = BASE_FOV; gfx.camera.updateProjectionMatrix();
+    lobby.setStats(profile.stats); lobby.setLoadout(profile.loadout); lobby.setUsername(profile.username);
+    document.body.classList.add('in-lobby'); document.body.classList.remove('in-match', 'dead', 'scoped', 'in-sandbox');
+    $('name-card').textContent = profile.username;
+    setPrompt('');
+  }
+
+  // ---- Online Deathmatch (M7): the server owns rules, health, ammo and hit detection ----
+  let netMode = 'deathmatch', seriesWinner = null;
+  let net = null, netGen = 0, netTimer = 0, onlineState = null, netReload = false, netNotice = '', netNoticeUntil = 0;
+  const remote = new RemotePlayers(matchScene);
+  const netDir = [0, 0, -1];
+
+  function startOfflineGg(now, why) {
+    weapons.targets = dmBots;
+    dmBots.forEach((b) => { b.respawnDelay = 2.5; });   // stand-ins get back up shortly after being shot
+    gg = new GunGame();
+    gg.addParticipant(ME_ID, profile.username);
+    dmBots.forEach((b) => gg.addParticipant(b.id, b.name));
+    ggEvents(gg.update(0), now);
+    $('mode-label').textContent = `${MODES.gungame.name}  -  OFFLINE (${why}) - stand-in targets, no AI`;
+  }
+
+  function startOfflineDm(now, why) {
+    weapons.targets = dmBots;
+    dm = new Deathmatch();
+    dm.addParticipant(ME_ID, profile.username);
+    dmBots.forEach((b) => dm.addParticipant(b.id, b.name));
+    dmEvents(dm.update(0), now);
+    $('mode-label').textContent = `${MODES.deathmatch.name}  -  OFFLINE (${why}) - stand-in targets, no AI`;
+  }
+
+  function stopOnline() {
+    if (net) net.close();
+    net = null; onlineState = null; netGen++; remote.clear(); remote.targets.length = 0;
+  }
+
+  function startOnline(now, which = 'deathmatch') {
+    const gen = ++netGen;
+    const offline = (why) => (which === 'gungame' ? startOfflineGg : startOfflineDm)(performance.now() / 1000, why);
+    let n;
+    try { n = new Net(); } catch (e) { offline('no network'); return; }
+    netMode = which;
+    weapons.targets = remote.targets; dmFrozen = true;
+    $('mode-label').textContent = `${MODES[which].name}  -  connecting to server...`;
+    n.connect({ mode: which, name: profile.username, loadout: profile.loadout }).then((w) => {
+      if (gen !== netGen || mode !== 'match') { n.close(); return; }
+      net = n; onlineState = w.state; dmFrozen = w.state.phase === 'countdown' || w.state.phase === 'waiting';
+      $('mode-label').textContent = `${MODES[which].name}  -  ONLINE`;
+      wireNet(n);
+      remote.sync(w.state.phase === 'waiting' ? [] : w.players, n.id);
+    }).catch(() => {
+      if (gen !== netGen || mode !== 'match') return;
+      dmFrozen = false; offline('server unreachable');
+    });
+  }
+
+  function wireNet(n) {
+    const t = () => last;
+    n.on('spawn', (m) => {
+      player.spawn(m.x, m.y, m.z, m.yaw);
+      dead = false; deathT = 0; health.reset(); hud.setDead(false);
+      weapons.setLoadout(m.loadout, t()); weapons.recoil.reset();
+    });
+    n.on('spectate', () => { dead = true; deathAt = t(); deathT = 0; hud.setDead(true, 0, 'Joined mid-round - spectating until the next round'); });
+    n.on('hp', (m) => {
+      if (m.hp < health.hp) { hud.damageFlash(clamp(0.35 + (health.hp - m.hp) / 60, 0.35, 1)); flinchRoll = (Math.random() - 0.5) * 0.12; flinchPitch = 0.03; sfx.hurt(); }
+      health.hp = m.hp;
+      if (m.hp <= 0 && health.alive) { health.alive = false; die(t()); }
+    });
+    n.on('hit', (m) => { hud.hitMarker(m.head, m.killed); fx.damageNumber(m.point, m.damage, { head: m.head, killed: m.killed }); sfx.hit(m.head, m.killed); });
+    n.on('shot', (m) => {
+      const o = new THREE.Vector3(...m.o); o.y -= 0.15;
+      for (const e of m.ends) { const end = new THREE.Vector3(...e); fx.tracer(o, end, m.ends.length > 1 ? { width: 0.008, len: 4 } : {}); }
+      try { sfx.shoot(getWeapon(m.w).sound); } catch { /* unknown weapon */ }
+    });
+    n.on('correct', (m) => { player.pos[0] = m.x; player.pos[1] = m.y; player.pos[2] = m.z; player.vel[0] = player.vel[1] = player.vel[2] = 0; });
+    n.on('weapon', (m) => { weapons.setWeapon(1, m.id, t()); weapons.setWeapon(2, null, t()); if (weapons.slot !== 1) weapons.switchTo(1, t()); weapons.refillAll(); });
+    n.on('ev', (m) => {
+      const e = m.e;
+      if (e.type === 'elimination') { dmHud.feed(e, n.id); if (e.killerId === n.id) dmKills++; }
+      else if (e.type === 'roundStart' || e.type === 'start') sfx.respawn();
+      else if (e.type === 'seriesEnd') seriesWinner = e.winnerName;
+      else if (e.type === 'seriesOver') { netNotice = `MATCH OVER - ${seriesWinner ?? 'SOMEONE'} REACHED 3 WINS`; enterLobby(); netNoticeUntil = last + 5; }
+      else if (e.type === 'matchEnd') {
+        const won = e.winnerId === n.id;
+        profile.stats.kills += dmKills; dmKills = 0;
+        if (won) profile.stats.wins++; else profile.stats.losses++;
+        profile.stats.xp += won ? 50 : 10; saveProfile(profile);
+      }
+      else if (e.type === 'roundEnd') {
+        const won = e.winnerId === n.id, draw = e.winnerId == null;
+        profile.stats.kills += dmKills; dmKills = 0;
+        if (!draw) { if (won) profile.stats.wins++; else profile.stats.losses++; }
+        profile.stats.xp += (won ? 50 : 10);
+        saveProfile(profile);
+      }
+    });
+    n.on('snap', (m) => { onlineState = m.state; dmFrozen = m.state.phase === 'countdown' || m.state.phase === 'waiting'; remote.sync(m.state.phase === 'waiting' ? [] : m.players, n.id); });
+    n.on('close', () => {
+      if (mode !== 'match' || net !== n) return;
+      netNotice = 'DISCONNECTED FROM SERVER'; netNoticeUntil = last + 4;
+      enterLobby();
+    });
+  }
+
+  function enterMatch(id, now) {
+    stopOnline();
+    mode = 'match'; nearSpot = null;
+    loadoutOpen = false; document.body.classList.remove('loadout-open');
+    gfx.scene = matchScene; matchScene.add(gfx.camera);
+    player.world = arena.world;
+    dead = false; deathT = 0; health.reset(); hud.setDead(false);
+    spawnPlayer();
+    weapons.infiniteReserve = id === 'sandbox';
+    weapons.setLoadout(profile.loadout, now);
+    weapons.recoil.reset();
+    dummies.forEach((d) => d.reset());
+    dm = null; gg = null; dmFrozen = false; dmKills = 0; dmHud.show(false);
+    document.body.classList.toggle('in-sandbox', id === 'sandbox'); weapons.infiniteReserve = id === 'sandbox';
+    sandboxReset(); setDummiesMove(true);
+    dmBots.forEach((b) => { b.group.visible = false; b.respawnDelay = Infinity; });
+    if (id === 'deathmatch') {
+      dummies.forEach((d) => { d.group.visible = false; });        // the range dummies are for the practice modes
+      dmHud.show(true);
+      startOnline(now);
+    } else if (id === 'gungame') {
+      dummies.forEach((d) => { d.group.visible = false; });
+      dmHud.show(true);
+      startOnline(now, 'gungame');
+    } else { dummies.forEach((d) => { d.group.visible = true; }); weapons.targets = dummies; }
+    document.body.classList.remove('in-lobby'); document.body.classList.add('in-match');
+    $('mode-label').textContent = `${MODES[id].name}  -  ${MODES[id].note}`;
+    setPrompt('');
+  }
+
+  function lobbyFrame(now, dt) {
+    if (input.locked && !loadoutOpen) {
+      const m = input.consumeMouse();
+      player.rotate(-m.dx * input.sensitivity, -m.dy * input.sensitivity);
+      input.consumeWheel();
+      const cmd = {
+        forward: (input.isDown('KeyW') ? 1 : 0) - (input.isDown('KeyS') ? 1 : 0),
+        right: (input.isDown('KeyD') ? 1 : 0) - (input.isDown('KeyA') ? 1 : 0),
+        jump: input.isDown('Space'), sprint: input.isDown('KeyE'),
+        crouch: input.isDown('ControlLeft') || input.isDown('ControlRight') || input.isDown('KeyC'),
+        speedMult: 1,
+      };
+      let remaining = dt;
+      while (remaining > 1e-6) { const step = Math.min(remaining, MAX_STEP); player.update(step, cmd); remaining -= step; }
+
+      nearSpot = null;
+      const spots = [...lobby.portals.map((p) => ({ ...p, kind: 'portal' })), { ...lobby.stations.loadout, kind: 'station' }];
+      for (const sp of spots) if (Math.hypot(player.pos[0] - sp.x, player.pos[2] - sp.z) <= sp.r) { nearSpot = sp; break; }
+      if (nearSpot?.kind === 'portal') setPrompt(`[F]  ENTER ${nearSpot.name}`);
+      else if (nearSpot?.kind === 'station') setPrompt('[F]  OPEN LOADOUT');
+      else setPrompt(now < netNoticeUntil ? netNotice : '');
+      if (input.wasPressed('KeyF') && nearSpot?.kind === 'portal') { enterMatch(nearSpot.id, now); input.endFrame(); return; }
+      if (input.wasPressed('KeyF') && nearSpot?.kind === 'station') { openLoadout(); input.endFrame(); return; }
+    } else {
+      input.consumeMouse(); input.consumeWheel();
+      if (loadoutOpen) {   // ease the camera toward the pedestal while the screen is open
+        let d = loadoutTargetYaw - player.yaw; d = Math.atan2(Math.sin(d), Math.cos(d));
+        const k = Math.min(1, dt * 5);
+        player.yaw += d * k; player.pitch += (0.05 - player.pitch) * k;
+      }
+    }
+
+    player.applyToCamera(gfx.camera, { pitch: 0, yaw: 0, roll: 0, y: 0 });
+    lobby.update(now, dt);
+    gfx.render();
+    input.endFrame();
+  }
+  $('to-lobby').addEventListener('click', () => { sfx.init(); enterLobby(); input.requestLock(); });
+
+  function damagePlayer(amount, now) {
+    const res = health.takeDamage(amount, now);
+    if (res.dealt <= 0) return;
+    hud.damageFlash(clamp(0.35 + amount / 60, 0.35, 1));
+    flinchRoll = (Math.random() - 0.5) * 0.12; flinchPitch = 0.03;
+    sfx.hurt();
+    if (res.killed) die(now);
+  }
+
+  function die(now) {
+    dead = true; deathAt = now; deathT = 0;
+    sfx.death();
+    if (net) { profile.stats.deaths++; saveProfile(profile); netMode === 'gungame' ? hud.setDead(true, RESPAWN_SECONDS) : hud.setDead(true, 0, 'Spectating until the round ends'); }
+    else if (gg) { profile.stats.deaths++; saveProfile(profile); gg.recordKill(null, ME_ID); hud.setDead(true, RESPAWN_SECONDS); }
+    else if (dm) { profile.stats.deaths++; saveProfile(profile); dm.recordKill(null, ME_ID); hud.setDead(true, 0, 'Spectating until the round ends'); }
+    else hud.setDead(true, RESPAWN_SECONDS);
+  }
+
+  function respawn(now) {
+    dead = false; deathT = 0;
+    if (gg) { const s = arena.dmSpawns[Math.floor(Math.random() * arena.dmSpawns.length)]; player.spawn(s.x, s.y, s.z, s.yaw); weapons.setWeapon(1, gg.weaponFor(ME_ID), now); }
+    else spawnPlayer();
+    health.reset();
+    weapons.refillAll();
+    weapons.recoil.reset();
+    weapons.current?.equip(now);
+    vm.equip(weapons.current?.def.equipTime ?? 0.4);
+    hud.setDead(false);
+    sfx.respawn();
+  }
+
+  // ---------------------------------------------------------------- menu / pointer lock
+  input.onLockChange = (locked) => document.body.classList.toggle('playing', locked);
+  $('play').addEventListener('click', () => { sfx.init(); input.requestLock(); });
+  $('overlay').addEventListener('click', (e) => { if (e.target.id === 'overlay') { sfx.init(); input.requestLock(); } });
+
+  // ---------------------------------------------------------------- dev tools (until the M3 loadout UI)
+  function cycleWeapon(slot, list, now) {
+    const cur = weapons.slots[slot]?.def.id;
+    const i = list.findIndex((w) => w.id === cur);
+    const next = list[(i + 1) % list.length];
+    weapons.setWeapon(slot, next.id, now);
+    if (weapons.slot !== slot) weapons.switchTo(slot, now);
+  }
+
+  let fpsAcc = 0, fpsFrames = 0, hudTimer = 0;
+  let last = performance.now() / 1000;
+  const aimDir = new THREE.Vector3();
+
+  function frame(nowMs) {
+    requestAnimationFrame(frame);
+    const now = nowMs / 1000;
+    const dt = clamp(now - last, 0, MAX_FRAME);
+    last = now;
+    if (mode === 'lobby') { lobbyFrame(now, dt); return; }
+
+    const ws = weapons.current;
+    const def = ws?.def;
+    let lookDX = 0, lookDY = 0;
+
+    if (input.locked) {
+      // ---- look (recoil is cancelled by pulling against it) ----
+      const m = input.consumeMouse();
+      lookDX = m.dx; lookDY = m.dy;
+      if (!dead) {
+        const sens = input.sensitivity * (def ? lerp(1, def.ads.sens, weapons.adsT) : 1);
+        const rem = weapons.recoil.compensate(-m.dy * sens, -m.dx * sens);
+        player.rotate(rem.dYaw, rem.dPitch);
+      }
+
+      // ---- dev keys ----
+      if (!dm && !gg && !net) {
+        if (input.wasPressed('KeyP')) cycleWeapon(1, PRIMARIES, now);
+        if (input.wasPressed('KeyO')) cycleWeapon(2, SECONDARIES, now);
+        if (input.wasPressed('KeyB')) weapons.refillAll();
+        if (input.wasPressed('KeyT')) dummies.forEach((d) => d.reset());
+        if (input.wasPressed('KeyY')) sandboxReset();
+        if (input.wasPressed('KeyG')) setDummiesMove(!dummiesMove);
+      }
+      if (input.wasPressed('KeyH') && !dead) damagePlayer(25, now);
+
+      // ---- movement ----
+      const trigger = input.mouseDown(0) && !dmFrozen && !(net && onlineState?.phase !== 'live');
+      const adsHeld = input.isDown('ShiftLeft') || input.isDown('ShiftRight');   // hold Shift to aim down sights
+      const idle = dead || dmFrozen;
+      const cmd = {
+        forward: idle ? 0 : (input.isDown('KeyW') ? 1 : 0) - (input.isDown('KeyS') ? 1 : 0),
+        right: idle ? 0 : (input.isDown('KeyD') ? 1 : 0) - (input.isDown('KeyA') ? 1 : 0),
+        jump: !idle && input.isDown('Space'),
+        sprint: !idle && input.isDown('KeyE') && !trigger && !adsHeld && weapons.adsT < 0.1,   // hold E to sprint
+        crouch: !idle && (input.isDown('ControlLeft') || input.isDown('ControlRight') || input.isDown('KeyC')),
+        speedMult: def ? def.moveMult * lerp(1, def.ads.speedMult, weapons.adsT) : 1,
+      };
+      let remaining = dt;
+      while (remaining > 1e-6) {
+        const step = Math.min(remaining, MAX_STEP);
+        player.update(step, cmd);
+        remaining -= step;
+      }
+
+      // ---- view offsets: recoil is applied by the weapon system, flinch/death here ----
+      flinchRoll *= Math.exp(-dt * 9); flinchPitch *= Math.exp(-dt * 7);
+      if (dead) {
+        deathT = Math.min(1, deathT + dt / 0.9);
+        const e = ease(deathT);
+        view.y = -(player.eye - 0.3) * e; view.roll = 1.15 * e; view.pitch = -0.25 * e;
+        if (net && netMode === 'gungame') hud.setDead(true, Math.max(0, RESPAWN_SECONDS - (now - deathAt)));
+        else if (dm || net) { /* spectate: the round flow brings you back */ }
+        else if (now - deathAt >= RESPAWN_SECONDS) respawn(now);
+        else hud.setDead(true, RESPAWN_SECONDS - (now - deathAt));
+      } else {
+        view.y = 0; view.roll = flinchRoll; view.pitch = flinchPitch;
+      }
+      const cameraOffsets = () => ({
+        pitch: view.pitch + weapons.recoil.pitch, yaw: weapons.recoil.yaw, roll: view.roll, y: view.y,
+      });
+
+      // ---- combat (aim = camera as it is right now, including recoil) ----
+      player.applyToCamera(gfx.camera, cameraOffsets());
+      gfx.camera.updateMatrixWorld(true);
+      gfx.camera.getWorldDirection(aimDir);
+      const aim = { origin: [gfx.camera.position.x, gfx.camera.position.y, gfx.camera.position.z], dir: [aimDir.x, aimDir.y, aimDir.z] };
+      const intent = {
+        trigger, ads: adsHeld,
+        reload: input.wasPressed('KeyR'),
+        slot: input.wasPressed('Digit1') ? 1 : input.wasPressed('Digit2') ? 2 : input.wasPressed('Digit3') ? 3 : input.wasPressed('Digit4') ? 4 : 0,
+        swap: input.wasPressed('KeyQ'),
+        wheel: input.consumeWheel(),
+      };
+      const ps = {
+        speedRatio: player.speed / PLAYER.walkSpeed, onGround: player.onGround,
+        crouching: player.crouching, sprinting: player.sprinting, dead,
+      };
+      weapons.update(dt, now, intent, aim, ps);
+      if (net) {
+        if (intent.reload) netReload = true;
+        netDir[0] = aim.dir[0]; netDir[1] = aim.dir[1]; netDir[2] = aim.dir[2];
+        netTimer += dt;
+        if (netTimer >= 1 / 30) {
+          netTimer = 0;
+          net.send({ t: 'in', x: +player.pos[0].toFixed(3), y: +player.pos[1].toFixed(3), z: +player.pos[2].toFixed(3), yaw: +player.yaw.toFixed(4), pitch: +player.pitch.toFixed(4),
+            cr: player.crouching ? 1 : 0, air: player.onGround ? 0 : 1, dir: netDir.map((v) => +v.toFixed(4)), trig: trigger && !dead, ads: adsHeld, reload: netReload, slot: weapons.slot });
+          netReload = false;
+        }
+      }
+      player.applyToCamera(gfx.camera, cameraOffsets());   // include the kick from this frame's shots
+    } else {
+      input.consumeMouse(); input.consumeWheel();
+      player.applyToCamera(gfx.camera, { pitch: weapons.recoil.pitch, yaw: weapons.recoil.yaw, roll: view.roll, y: view.y });
+    }
+
+    // ---- FOV (aim down sights zooms the world, not the weapon) ----
+    const adsT = weapons.adsT;
+    const targetFov = def ? lerp(BASE_FOV, def.ads.fov, ease(adsT)) : BASE_FOV;
+    if (Math.abs(gfx.camera.fov - targetFov) > 0.01) { gfx.camera.fov = targetFov; gfx.camera.updateProjectionMatrix(); }
+
+    if (!dm && !gg && !net && mode === 'match') sandboxPanel(now);
+
+    // ---- online deathmatch ----
+    if (net) {
+      remote.update(dt, now);
+      if (onlineState) { netMode === 'gungame' ? dmHud.setGunGame(onlineState, net.id, GG_NAMES) : dmHud.setState(onlineState, net.id); dmHud.showBoard(input.isDown('Tab')); }
+      profile.stats.playtime += dt;
+    }
+
+    // ---- gun game flow ----
+    if (gg) {
+      ggEvents(gg.update(dt), now);
+      profile.stats.playtime += dt;
+      if (gg) dmHud.setGunGame(gg.getState(ME_ID), ME_ID, GG_NAMES);
+      dmHud.showBoard(input.isDown('Tab'));
+    }
+
+    if (pendingLobby) { const msg = pendingLobby; pendingLobby = null; netNotice = msg; enterLobby(); netNoticeUntil = last + 5; gfx.render(); input.endFrame(); return; }
+
+    // ---- deathmatch round flow ----
+    if (dm) {
+      dmEvents(dm.update(dt), now);
+      profile.stats.playtime += dt;
+      if (dm) dmHud.setState(dm.getState(), ME_ID);
+      dmHud.showBoard(input.isDown('Tab'));
+    }
+
+    // ---- world + effects ----
+    for (const d of dummies) d.update(dt, now);
+    for (const b of dmBots) b.update(dt, now);
+    fx.update(dt, gfx.camera);
+    const ws2 = weapons.current;
+    vm.update(dt, {
+      adsT, speedRatio: player.speed / PLAYER.walkSpeed, onGround: player.onGround, sprinting: player.sprinting && !dead,
+      reloadProgress: ws2 ? ws2.reloadProgress(now) : -1, reloadType: ws2?.def.reload.type,
+      lookDX: lookDX * (1 / 60) / Math.max(dt, 1 / 240), lookDY: lookDY * (1 / 60) / Math.max(dt, 1 / 240),
+      hidden: dead,
+    });
+
+    // ---- HUD ----
+    const spread = weapons.spreadDeg({ speedRatio: player.speed / PLAYER.walkSpeed, onGround: player.onGround, crouching: player.crouching });
+    const gap = 4 + Math.tan(spread * Math.PI / 180) / Math.tan((gfx.camera.fov * Math.PI / 180) / 2) * (window.innerHeight / 2);
+    hud.setCrosshair(clamp(gap, 4, 220));
+    hud.setScoped(!!def?.ads.scope && adsT > 0.85);
+    hud.setHealth(health.hp, health.max);
+    hud.setWeapon(weapons.getHudState(now));
+    hud.updateVignette(dt, health.ratio, health.alive);
+
+    gfx.render(vm.scene, vm.camera);
+    input.endFrame();
+
+    fpsAcc += dt; fpsFrames++; hudTimer += dt;
+    if (hudTimer >= 0.25) {
+      const st = weapons.stats;
+      hud.setDebug({
+        fps: String(Math.round(fpsFrames / Math.max(fpsAcc, 1e-6))),
+        pos: player.pos.map((v) => v.toFixed(1)).join(', '),
+        speed: player.speed.toFixed(1) + ' m/s',
+        state: (player.onGround ? 'ground' : 'air') + (player.crouching ? ' crouch' : '') + (player.sprinting ? ' sprint' : ''),
+        spread: spread.toFixed(2) + '°',
+        acc: `${st.shotsHit}/${st.shotsFired}` + (st.shotsFired ? ` (${Math.round(100 * st.shotsHit / st.shotsFired)}%)` : ''),
+      });
+      fpsAcc = 0; fpsFrames = 0; hudTimer = 0;
+    }
+  }
+  enterLobby();
+  requestAnimationFrame(frame);
+
+  // Test hook for automated checks.
+  window.__arena = { player, world: arena.world, input, weapons, dummies, health, hud, fx, vm, me, dmBots, getDm: () => dm, getGg: () => gg, getNet: () => net, remote, sbStats, isFrozen: () => dmFrozen, enterMatch: (id) => enterMatch(id, performance.now() / 1000), enterLobby, getMode: () => mode, lobby, profile, loadoutUI, isLoadoutOpen: () => loadoutOpen, damagePlayer: (n) => damagePlayer(n, last) };
+} catch (e) {
+  console.error(e);
+  $('error').textContent = 'Failed to start: ' + e.message + ' (Three.js is loaded from a CDN - check your internet connection.)';
+}
