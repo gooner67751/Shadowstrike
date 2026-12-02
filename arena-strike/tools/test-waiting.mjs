@@ -1,0 +1,22 @@
+// The default room needs 3 players: nobody spawns or can fight until the third one joins.
+import { startGame } from '../server/index.js';
+let pass = 0, fail = 0;
+const ok = (c, m) => { if (c) pass++; else { fail++; console.log('FAIL ' + m); } };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const g = await startGame(0, { dm: { countdown: 0.3 } });
+const mk = async (name) => { const c = { msgs: [], ws: new WebSocket(`ws://127.0.0.1:${g.port}/ws`) }; c.ws.onmessage = (e) => c.msgs.push(JSON.parse(e.data));
+  await new Promise((r) => { c.ws.onopen = r; }); c.ws.send(JSON.stringify({ t: 'join', mode: 'deathmatch', name })); c.has = (t) => c.msgs.some((m) => m.t === t); return c; };
+const a = await mk('A'); await sleep(150);
+ok(a.msgs[0].state.phase === 'waiting' && a.msgs[0].state.total === 1 && a.msgs[0].state.min === 3, 'welcome says waiting 1 / 3');
+ok(!a.has('spawn'), 'nobody spawns while waiting');
+const b = await mk('B'); await sleep(200);
+ok(!a.has('spawn') && !b.has('spawn') && a.msgs.at(-1).state.phase === 'waiting' && a.msgs.at(-1).state.total === 2, 'two players: still waiting (2 / 3)');
+const c = await mk('C'); await sleep(300);
+ok([a, b, c].every((x) => x.has('spawn')), 'third player joins: everyone spawns');
+const sp = [a, b, c].map((x) => x.msgs.filter((m) => m.t === 'spawn').at(-1)); ok(new Set(sp.map((s) => s.x + ',' + s.z)).size === 3, 'spawn at three different spots');
+ok(a.msgs.some((m) => m.t === 'ev' && m.e.type === 'roundCountdown'), 'countdown starts');
+await sleep(500); ok(a.msgs.at(-1).state.phase === 'live', 'round goes live');
+a.ws.close(); await sleep(150);
+ok(g.room.dm.phase === 'live' && g.room.size === 2, 'a player leaving mid-round does not stop the round');
+for (const x of [b, c]) x.ws.close(); g.stop();
+console.log(`${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>SHADOWSTRIKE</title>
+  <link rel="stylesheet" href="css/style.css" />
+  <script type="importmap">
+    { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
+  </script>
+</head>
+<body>
+  <canvas id="game"></canvas>
+
+  <!-- ===== Lobby HUD ===== -->
+  <div id="lobbyhud">
+    <div id="name-card">Player</div>
+    <div id="prompt"></div>
+    <div id="lobby-help"><kbd>WASD</kbd> move &nbsp; <kbd>E</kbd> sprint &nbsp; <kbd>F</kbd> enter portal</div>
+  </div>
+
+  <!-- ===== HUD (visible while playing) ===== -->
+  <div id="hud">
+    <div id="mode-label"></div>
+    <div id="vignette"></div>
+    <div id="scope"><i></i><i></i></div>
+
+    <div id="crosshair"><i class="t"></i><i class="b"></i><i class="l"></i><i class="r"></i><i class="dot"></i></div>
+    <svg id="hitmarker" viewBox="-20 -20 40 40"><path d="M-13-13L-5-5M13-13L5-5M-13 13L-5 5M13 13L5 5"/></svg>
+
+    <div id="reload"><span>RELOADING</span><div class="bar"><b></b></div></div>
+    <div id="lowammo"></div>
+
+    <div id="health">
+      <div class="row"><b id="hp-num">100</b><span>HP</span></div>
+      <div class="bar"><b id="hp-bar"></b></div>
+    </div>
+
+    <div id="ammo">
+      <div id="wname">--</div>
+      <div class="count"><b id="ammo-mag">--</b><span id="ammo-res"></span></div>
+      <div id="firemode"></div>
+    </div>
+
+    <div id="slots">
+      <div class="slot" data-slot="1"><kbd>1</kbd><span></span></div>
+      <div class="slot" data-slot="2"><kbd>2</kbd><span></span></div>
+      <div class="slot empty" data-slot="3"><kbd>3</kbd><span>-</span></div>
+      <div class="slot empty" data-slot="4"><kbd>4</kbd><span>-</span></div>
+    </div>
+
+    <div id="dm">
+      <div id="dm-round"></div><div id="dm-timer">3:00</div><div id="dm-alive"></div>
+    </div>
+    <div id="killfeed"></div>
+    <div id="dm-banner"></div>
+    <div id="scoreboard"></div>
+
+    <div id="death"><h2>ELIMINATED</h2><p id="death-sub"></p></div>
+
+    <div id="dev">
+      <h4>SANDBOX TOOLS</h4>
+      <div><kbd>P</kbd> next primary &nbsp; <kbd>O</kbd> next secondary</div>
+      <div><kbd>B</kbd> refill ammo &nbsp; <kbd>T</kbd> reset dummies</div>
+      <div><kbd>H</kbd> hurt yourself (-25 HP)</div>
+    </div>
+
+    <div id="sbx">
+      <h4>SANDBOX STATS</h4>
+      <table>
+        <tr><td>Weapon</td><td id="sb-weapon">--</td></tr>
+        <tr><td>DPS (3 s)</td><td id="sb-dps">0</td></tr>
+        <tr><td>Peak DPS</td><td id="sb-peak">0</td></tr>
+        <tr><td>Last hit</td><td id="sb-last">--</td></tr>
+        <tr><td>Time to kill</td><td id="sb-ttk">--</td></tr>
+        <tr><td>Best TTK</td><td id="sb-best">--</td></tr>
+        <tr><td>Shots / hits</td><td id="sb-acc">0 / 0</td></tr>
+        <tr><td>Damage (total)</td><td id="sb-dmg">0</td></tr>
+        <tr><td>Head / body</td><td id="sb-hb">0 / 0</td></tr>
+        <tr><td>Kills</td><td id="sb-kills">0</td></tr>
+      </table>
+      <div class="sbx-keys"><kbd>Y</kbd> reset stats &nbsp; <kbd>G</kbd> dummies move on/off</div>
+    </div>
+
+    <div id="debug">
+      <div>FPS <b id="dbg-fps">--</b></div>
+      <div>POS <b id="dbg-pos">--</b></div>
+      <div>SPEED <b id="dbg-speed">--</b></div>
+      <div>STATE <b id="dbg-state">--</b></div>
+      <div>SPREAD <b id="dbg-spread">--</b></div>
+      <div>SHOTS <b id="dbg-acc">--</b></div>
+    </div>
+  </div>
+
+  <!-- ===== Loadout screen (opened at the lobby loadout station) ===== -->
+  <div id="loadout">
+    <div class="lo-head"><h2>LOADOUT</h2><button id="lo-close">SAVE &amp; CLOSE</button></div>
+    <div class="lo-body"><div id="lo-slots"></div><div id="lo-options"></div></div>
+    <p id="lo-note"></p>
+  </div>
+
+  <!-- ===== Menu / pause overlay ===== -->
+  <div id="overlay">
+    <div class="panel">
+      <h1>SHADOW<span>STRIKE</span></h1>
+      <p class="tag">M4 &middot; Deathmatch</p>
+      <button id="play">PLAY</button>
+      <button id="to-lobby">RETURN TO LOBBY</button>
+      <div class="cols">
+        <table class="controls">
+          <tr><td>W A S D</td><td>Move</td></tr>
+          <tr><td>Mouse</td><td>Look</td></tr>
+          <tr><td>Space</td><td>Jump</td></tr>
+          <tr><td>E</td><td>Sprint</td></tr>
+          <tr><td>Ctrl / C</td><td>Crouch</td></tr>
+          <tr><td>Esc</td><td>Pause</td></tr>
+        </table>
+        <table class="controls">
+          <tr><td>Left click</td><td>Shoot</td></tr>
+          <tr><td>Shift</td><td>Aim down sights</td></tr>
+          <tr><td>R</td><td>Reload</td></tr>
+          <tr><td>1 / 2</td><td>Primary / Secondary</td></tr>
+          <tr><td>Q / Wheel</td><td>Quick swap / cycle</td></tr>
+          <tr><td>Tab</td><td>Standings (Deathmatch)</td></tr>
+          <tr><td>P O B T H Y G</td><td>Sandbox tools (see HUD)</td></tr>
+        </table>
+      </div>
+      <p id="error" class="error"></p>
+    </div>
+  </div>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
