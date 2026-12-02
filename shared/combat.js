@@ -1,0 +1,82 @@
+// Combat math shared by client and server: damage falloff, spread cones, hitscan resolution.
+// No DOM, no Three.js. Vectors are plain [x, y, z] arrays.
+
+const DEG = Math.PI / 180;
+
+export function falloffMult(def, dist) {
+  const r = def.range;
+  if (dist <= r.falloffStart) return 1;
+  if (dist >= r.falloffEnd) return r.minMult;
+  return 1 - (1 - r.minMult) * ((dist - r.falloffStart) / (r.falloffEnd - r.falloffStart));
+}
+
+/** Damage of ONE bullet/pellet at `dist` hitting `zone` ('head' | 'body'). */
+export function damageFor(def, dist, zone) {
+  const raw = def.damage * falloffMult(def, dist) * (zone === 'head' ? def.headMult : 1);
+  return Math.max(1, Math.round(raw));
+}
+
+/** Ray vs AABB. Returns entry distance t >= 0, or -1 if no hit within maxT. */
+export function rayAABB(o, d, min, max, maxT = Infinity) {
+  let tmin = 0, tmax = maxT;
+  for (let a = 0; a < 3; a++) {
+    if (Math.abs(d[a]) < 1e-9) {
+      if (o[a] < min[a] || o[a] > max[a]) return -1;
+      continue;
+    }
+    const inv = 1 / d[a];
+    let t1 = (min[a] - o[a]) * inv, t2 = (max[a] - o[a]) * inv;
+    if (t1 > t2) { const t = t1; t1 = t2; t2 = t; }
+    if (t1 > tmin) tmin = t1;
+    if (t2 < tmax) tmax = t2;
+    if (tmin > tmax) return -1;
+  }
+  return tmin;
+}
+
+export function normalize(v) {
+  const l = Math.hypot(v[0], v[1], v[2]) || 1;
+  return [v[0] / l, v[1] / l, v[2] / l];
+}
+
+/** Random direction inside a cone of `deg` degrees (full angle from the axis) around `dir`. Uniform over the disc. */
+export function coneDirection(dir, deg, rng = Math.random) {
+  if (deg <= 0) return dir;
+  const ang = Math.sqrt(rng()) * deg * DEG;
+  const az = rng() * Math.PI * 2;
+  // Orthonormal basis (u, v) perpendicular to dir
+  const ref = Math.abs(dir[1]) < 0.99 ? [0, 1, 0] : [1, 0, 0];
+  let u = [dir[1] * ref[2] - dir[2] * ref[1], dir[2] * ref[0] - dir[0] * ref[2], dir[0] * ref[1] - dir[1] * ref[0]];
+  u = normalize(u);
+  const v = [dir[1] * u[2] - dir[2] * u[1], dir[2] * u[0] - dir[0] * u[2], dir[0] * u[1] - dir[1] * u[0]];
+  const s = Math.sin(ang), c = Math.cos(ang), cu = Math.cos(az) * s, cv = Math.sin(az) * s;
+  return normalize([dir[0] * c + u[0] * cu + v[0] * cv, dir[1] * c + u[1] * cu + v[1] * cv, dir[2] * c + u[2] * cu + v[2] * cv]);
+}
+
+/** Directions for every pellet of one shot. */
+export function fireRays(def, aimDir, spreadDeg, rng = Math.random) {
+  const rays = [];
+  for (let i = 0; i < def.pellets; i++) rays.push(coneDirection(aimDir, spreadDeg, rng));
+  return rays;
+}
+
+/**
+ * Resolve one hitscan ray against the static world and a list of targets.
+ * targets: [{ alive:boolean, getHitboxes(): [{zone, min:[x,y,z], max:[x,y,z]}] }]
+ * Walls are tested first, so nothing behind a solid surface can be hit.
+ * Returns { type:'none'|'world'|'target', dist, point, normal, target?, zone? }.
+ */
+export function resolveShot(world, targets, origin, dir, maxDist, ignore = null) {
+  let best = { type: 'none', dist: maxDist };
+  const wh = world.raycast(origin, dir, maxDist);
+  if (wh) best = { type: 'world', dist: wh.dist, normal: wh.normal };
+  for (const t of targets) {
+    if (!t.alive || t === ignore) continue;
+    for (const hb of t.getHitboxes()) {
+      const d = rayAABB(origin, dir, hb.min, hb.max, best.dist);
+      if (d >= 0 && d < best.dist) best = { type: 'target', dist: d, target: t, zone: hb.zone, normal: [-dir[0], -dir[1], -dir[2]] };
+    }
+  }
+  best.point = [origin[0] + dir[0] * best.dist, origin[1] + dir[1] * best.dist, origin[2] + dir[2] * best.dist];
+  return best;
+}

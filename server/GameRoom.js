@@ -1,0 +1,243 @@
+// GameRoom: the authoritative server-side game for one lobby (Deathmatch or Gun Game).
+// It owns round rules (shared/modes/Deathmatch.js), health, ammo / fire-rate (shared WeaponState) and hit
+// detection (shared resolveShot against the exported arena geometry). Clients only send their position, aim and
+// button state; they can never say "I hit X" or "I have 999 HP".
+import { Deathmatch, assignSpawns } from '../shared/modes/Deathmatch.js';
+import { GunGame } from '../shared/modes/GunGame.js';
+import { WeaponState } from '../shared/weaponState.js';
+import { getWeapon, validForSlot, DEFAULT_LOADOUT } from '../shared/weapons.js';
+import { fireRays, resolveShot, damageFor } from '../shared/combat.js';
+
+const lerp = (a, b, t) => a + (b - a) * t;
+const num = (v, lo, hi) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : null);
+export const MAX_SPEED = 9.5;        // m/s: a little above sprint speed, absorbs jitter and jumps
+export const ROOM_MIN_PLAYERS = 3;   // a match needs three players
+export const GG_RESPAWN = 3;         // seconds before a Gun Game player comes back
+export const EYE = { stand: 1.65, crouch: 1.0 };
+
+export function cleanName(n) {
+  const s = String(n ?? '').replace(/[^\x20-\x7e]/g, '').trim().slice(0, 16);
+  return s || 'Player';
+}
+export function cleanLoadout(lo = {}) {
+  return {
+    primary: validForSlot('primary', lo.primary) ? lo.primary : DEFAULT_LOADOUT.primary,
+    secondary: validForSlot('secondary', lo.secondary) ? lo.secondary : DEFAULT_LOADOUT.secondary,
+  };
+}
+
+class ServerPlayer {
+  constructor(id, name, loadout, conn) {
+    this.id = id; this.name = name; this.loadout = loadout; this.conn = conn;
+    this.pos = [0, 0, 0]; this.yaw = 0; this.pitch = 0; this.crouch = false; this.onGround = true;
+    this.hp = 100; this.alive = false; this.respawnAt = 0;
+    this.slots = { 1: null, 2: null }; this.slot = 1;
+    this.in = { trig: false, ads: false, dir: [0, 0, -1], want: 0, reload: false };
+    this.adsT = 0; this.bloom = 0; this.speedRatio = 0; this.budget = 6; this.lastInAt = 0;
+  }
+  get position() { return { x: this.pos[0], y: this.pos[1], z: this.pos[2] }; }
+  getHitboxes() {
+    const [x, y, z] = this.pos;
+    return [
+      { zone: 'body', min: [x - 0.4, y, z - 0.22], max: [x + 0.4, y + 1.45, z + 0.22] },
+      { zone: 'head', min: [x - 0.15, y + 1.45, z - 0.15], max: [x + 0.15, y + 1.75, z + 0.15] },
+    ];
+  }
+  takeDamage(amount) {
+    if (!this.alive || amount <= 0) return { killed: false, dealt: 0, hp: this.hp };
+    const dealt = Math.min(this.hp, amount);
+    this.hp -= dealt;
+    if (this.hp <= 0) { this.hp = 0; this.alive = false; return { killed: true, dealt, hp: 0 }; }
+    return { killed: false, dealt, hp: this.hp };
+  }
+  send(obj) { try { this.conn.send(JSON.stringify(obj)); } catch { /* socket gone */ } }
+}
+
+export class GameRoom {
+  /** @param {{world:object, spawns:{x,y,z,yaw}[], mode?:'deathmatch'|'gungame', rng?:()=>number, dm?:object}} o */
+  constructor({ world, spawns, mode = 'deathmatch', rng = Math.random, dm = {} }) {
+    this.mode = mode; this.gg = mode === 'gungame'; this.cfg = { minPlayers: ROOM_MIN_PLAYERS, ...dm };
+    this.world = world; this.spawns = spawns; this.rng = rng;
+    this.dm = this._newRules();      // the shared rules object (Deathmatch or GunGame)
+    this.players = new Map();
+    this.time = 0; this.nextId = 1; this.tickNo = 0;
+  }
+
+  _newRules() { return this.gg ? new GunGame(this.cfg) : new Deathmatch(this.cfg); }
+  get size() { return this.players.size; }
+  _broadcast(obj, except = null) { for (const p of this.players.values()) if (p !== except) p.send(obj); }
+
+  join(conn, info = {}) {
+    const id = 'p' + this.nextId++;
+    const p = new ServerPlayer(id, cleanName(info.name), cleanLoadout(info.loadout), conn);
+    this.players.set(id, p);
+    this.dm.addParticipant(id, p.name);
+    const ph = this.dm.phase;
+    if (ph === 'countdown' || (this.gg && ph === 'live')) this._spawn(p, this._randomSpawn());   // (re-assigned below if this player starts the round)
+    else { const s = this._randomSpawn(); p.pos = [s.x, s.y, s.z]; p.alive = false; }   // waiting for players, or joined mid-round
+    p.send({ t: 'welcome', id, name: p.name, mode: this.mode, state: this.dm.getState(id), players: this._snapPlayers() });
+    if (!this.gg && !p.alive && this.dm.phase === 'live') p.send({ t: 'spectate' });   // joined mid-round: watch until the next one
+    this._flush();
+    return p;
+  }
+
+  leave(id) {
+    const p = this.players.get(id);
+    if (!p) return;
+    this.players.delete(id);
+    this.dm.removeParticipant(id);
+    this._broadcast({ t: 'left', id });
+    this._flush();
+  }
+
+  _randomSpawn() { return this.spawns[Math.floor(this.rng() * this.spawns.length)]; }
+
+  _spawn(p, s) {
+    p.pos = [s.x, s.y, s.z]; p.yaw = s.yaw; p.pitch = 0; p.crouch = false;
+    p.hp = 100; p.alive = true; p.budget = 6; p.adsT = 0; p.bloom = 0;
+    const lo = this.gg ? { primary: this.dm.weaponFor(p.id), secondary: null } : p.loadout;
+    p.slots = { 1: new WeaponState(getWeapon(lo.primary)), 2: lo.secondary ? new WeaponState(getWeapon(lo.secondary)) : null };
+    p.slot = 1; p.slots[1].equip(this.time);
+    p.in.trig = false; p.in.reload = false; p.in.want = 0;
+    p.send({ t: 'spawn', x: s.x, y: s.y, z: s.z, yaw: s.yaw, loadout: lo });
+  }
+
+  /** Handle one parsed client message. */
+  message(id, m) {
+    const p = this.players.get(id);
+    if (!p || !m || typeof m !== 'object') return;
+    if (m.t === 'in') this._input(p, m);
+    else if (m.t === 'ping') p.send({ t: 'pong', c: m.c });
+  }
+
+  _input(p, m) {
+    const x = num(m.x, -200, 200), y = num(m.y, -10, 60), z = num(m.z, -200, 200);
+    const yaw = num(m.yaw, -1e3, 1e3), pitch = num(m.pitch, -2, 2);
+    if (x == null || y == null || z == null || yaw == null || pitch == null) return;
+    p.yaw = yaw; p.pitch = pitch; p.crouch = !!m.cr; p.onGround = m.air ? false : true;
+    // aim direction (already includes recoil on the client); must be a sane unit-ish vector
+    if (Array.isArray(m.dir) && m.dir.length === 3 && m.dir.every((v) => Number.isFinite(v))) {
+      const l = Math.hypot(...m.dir);
+      if (l > 0.5 && l < 1.5) p.in.dir = m.dir.map((v) => v / l);
+    }
+    p.in.trig = !!m.trig; p.in.ads = !!m.ads;
+    if (m.reload) p.in.reload = true;
+    const w = num(m.slot, 0, 2); if (w) p.in.want = Math.round(w);
+
+    // movement is client-side (smooth to play) but speed-checked here
+    if (!p.alive || this.dm.phase !== 'live') { p.lastInAt = this.time; return; }
+    const dt = Math.min(0.25, Math.max(0, this.time - p.lastInAt)); p.lastInAt = this.time;
+    p.budget = Math.min(6, p.budget + MAX_SPEED * dt);
+    const dist = Math.hypot(x - p.pos[0], z - p.pos[2]);
+    if (dist > p.budget || Math.abs(y - p.pos[1]) > 12 * Math.max(dt, 0.05) + 6) {
+      p.send({ t: 'correct', x: p.pos[0], y: p.pos[1], z: p.pos[2] });    // too fast: snap back
+      return;
+    }
+    p.budget -= dist;
+    p.speedRatio = dt > 0 ? Math.min(1.5, dist / dt / 5.5) : p.speedRatio;
+    p.pos = [x, y, z];
+  }
+
+  tick(dt) {
+    this.time += dt; this.tickNo++;
+    this._flushWith(this.dm.update(dt));
+    if (this.dm.phase === 'live') {
+      for (const p of this.players.values()) {
+        if (p.alive) this._stepWeapons(p, dt);
+        else if (this.gg && this.time >= p.respawnAt) this._spawn(p, this._randomSpawn());   // Gun Game: back after a few seconds
+      }
+    }
+    if (this.tickNo % 2 === 0 && this.players.size) {
+      const players = this._snapPlayers();
+      for (const p of this.players.values()) p.send({ t: 'snap', state: this.dm.getState(p.id), players });
+    }
+  }
+
+  _snapPlayers() {
+    return [...this.players.values()].map((p) => ({
+      id: p.id, name: p.name, x: +p.pos[0].toFixed(3), y: +p.pos[1].toFixed(3), z: +p.pos[2].toFixed(3),
+      yaw: +p.yaw.toFixed(3), pitch: +p.pitch.toFixed(3), cr: p.crouch ? 1 : 0, hp: Math.ceil(p.hp), alive: p.alive,
+      w: p.slots[p.slot]?.def.id ?? null,
+    }));
+  }
+
+  _stepWeapons(p, dt) {
+    const now = this.time;
+    if (p.in.want && p.in.want !== p.slot && p.slots[p.in.want]) {
+      p.slots[p.slot].cancelReload(); p.slot = p.in.want; p.adsT = 0; p.bloom = 0; p.slots[p.slot].equip(now);
+    }
+    p.in.want = 0;
+    const ws = p.slots[p.slot];
+    ws.update(now);
+    if (p.in.reload) { ws.startReload(now); p.in.reload = false; }
+    const tgt = p.in.ads && ws.canAds ? 1 : 0, step = dt / Math.max(0.01, ws.def.ads.time);
+    p.adsT = tgt > p.adsT ? Math.min(tgt, p.adsT + step) : Math.max(tgt, p.adsT - step);
+    const pf = ws.pollFire(now, p.in.trig);
+    if (pf.dry) ws.startReload(now);
+    for (const t of pf.shots) { if (!p.alive || ws !== p.slots[p.slot]) break; this._fire(p, ws); }
+    if (pf.shots.length && ws.mag === 0) ws.startReload(now);
+    p.bloom = Math.max(0, p.bloom - ws.def.spread.recover * dt);
+  }
+
+  _spread(p, def) {
+    const sp = def.spread, a = p.adsT;
+    let deg = lerp(sp.hip, sp.ads, a) + p.bloom * (1 - 0.6 * a);
+    deg += sp.move * Math.min(1.2, p.speedRatio) * (1 - 0.7 * a);
+    if (!p.onGround) deg += sp.air * (1 - 0.5 * a);
+    if (p.crouch) deg *= 0.7;
+    return deg;
+  }
+
+  _fire(p, ws) {
+    const def = ws.def;
+    const origin = [p.pos[0], p.pos[1] + (p.crouch ? EYE.crouch : EYE.stand), p.pos[2]];
+    const dirs = fireRays(def, p.in.dir, this._spread(p, def), this.rng);
+    const targets = [...this.players.values()].filter((t) => t !== p && t.alive);
+    const per = new Map(), ends = [];
+    for (const d of dirs) {
+      const hit = resolveShot(this.world, targets, origin, d, def.range.max, p);
+      ends.push(hit.point.map((v) => +v.toFixed(2)));
+      if (hit.type === 'target') {
+        let a = per.get(hit.target);
+        if (!a) per.set(hit.target, (a = { damage: 0, head: false, point: hit.point }));
+        a.damage += damageFor(def, hit.dist, hit.zone);
+        if (hit.zone === 'head') a.head = true;
+        a.point = hit.point;
+      }
+    }
+    p.bloom = Math.min(def.spread.max, p.bloom + def.spread.perShot);
+    this._broadcast({ t: 'shot', id: p.id, o: origin.map((v) => +v.toFixed(2)), ends, w: def.id }, p);
+
+    for (const [target, a] of per) {
+      const res = target.takeDamage(a.damage);
+      if (res.dealt <= 0) continue;
+      target.send({ t: 'hp', hp: Math.ceil(res.hp), from: p.id, head: a.head });
+      p.send({ t: 'hit', victim: target.id, damage: a.damage, head: a.head, killed: res.killed, point: a.point.map((v) => +v.toFixed(2)) });
+      if (res.killed) { target.respawnAt = this.time + GG_RESPAWN; this.dm.recordKill(p.id, target.id, { weapon: def.name, headshot: a.head }); }
+    }
+    this._flush();
+  }
+
+  _flush() { this._flushWith(this.dm.update(0)); }
+
+  _flushWith(events) {
+    for (const e of events) {
+      this._broadcast({ t: 'ev', e });
+      if (e.type === 'elimination' && this.gg && e.killerId) {      // promoted: new weapon, fully loaded
+        const k = this.players.get(e.killerId), id = this.dm.weaponFor(e.killerId);
+        if (k && k.alive && id) { k.slots[1] = new WeaponState(getWeapon(id)); k.slot = 1; k.slots[1].equip(this.time); k.send({ t: 'weapon', id }); }
+      }
+      if (e.type === 'seriesOver') {                                // someone reached 3 wins: everyone goes back to the lobby
+        this._broadcast({ t: 'matchover', winnerId: e.winnerId });
+        for (const p of [...this.players.values()]) p.conn.close?.(1000);
+        this.dm = this._newRules();
+        continue;
+      }
+      if (e.type === 'roundCountdown' || e.type === 'countdown') {
+        const ids = [...this.players.keys()];
+        const spawns = assignSpawns(ids, this.spawns, this.rng);
+        for (const p of this.players.values()) this._spawn(p, spawns.get(p.id));
+      }
+    }
+  }
+}
