@@ -60,7 +60,7 @@ const mkTarget = (x, z) => ({ hp: 100, get alive() { return this.hp > 0; }, getH
   const toB = () => { const d = [0, (B.pos[1] + 1.0) - (A.pos[1] + 1.65), -2]; const l = Math.hypot(...d); return d.map((v) => v / l); };
   input(A, { trig: false, dir: toB() }); run(14);   // equip slot 3
   input(A, { trig: true, dir: toB() }); run(2); input(A, { trig: false, dir: toB() }); run(2);
-  ok(B.hp === 45, `server: one knife stab = 55 damage (hp ${B.hp})`);
+  ok(B.hp === 195, `server: one knife stab = 55 damage (hp ${B.hp})`);
   ok(A.slots[3].mag === 1, 'server: knife keeps its charge');
   // too far: 4 m
   place(B, 0, 53); const hp0 = B.hp; input(A, { trig: true, dir: [0, 0, -1] }); run(2); input(A, { trig: false }); run(20);
@@ -68,8 +68,8 @@ const mkTarget = (x, z) => ({ hp: 100, get alive() { return this.hp > 0; }, getH
   // B heals
   place(B, 30, 30); input(B, { slot: 3, trig: false }); run(20); input(B, { slot: 3, trig: true }); run(2); input(B, { slot: 3, trig: false });
   ok(B.heal && B.slots[3].mag === 0, 'server: med kit starts healing and uses its charge');
-  run(15); ok(B.hp > 45 && B.hp < 100, `server: healing is gradual (hp ${B.hp})`);
-  run(30 * 5); ok(B.hp === 100 && !B.heal, `server: fully healed after the heal time (60 HP of the 55 missing)`);
+  run(15); ok(B.hp > 195 && B.hp < 250, `server: healing is gradual (hp ${B.hp})`);
+  run(30 * 5); ok(B.hp === 250 && !B.heal, `server: fully healed (capped at 250 max HP)`);
   B.hp = 50; input(B, { slot: 3, trig: true }); run(2); input(B, { slot: 3, trig: false }); run(5); ok(!B.heal && B.hp === 50, 'server: second use refused (one per life)');
   ok(cb.msgs.some((m) => m.t === 'hp' && m.heal), 'server: client is told about each healing step');
 }

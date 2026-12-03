@@ -54,7 +54,7 @@ await sleep(100);
 a.send({ t: 'in', x: 0, y: 0.1, z: 57, yaw: 0, pitch: 0, dir, trig: true, ads: true });
 ok(await a.until(() => a.of('hit').length > 0, 2000), 'shooter receives a server hit confirmation');
 ok(await b.until(() => b.of('hp').length > 0), 'victim receives hp update from the server');
-ok(b.of('hp')[0].hp < 100 && pb.hp < 100, 'server applied damage');
+ok(b.of('hp')[0].hp < 250 && pb.hp < 250, 'server applied damage');
 ok(await b.until(() => b.of('shot').length > 0), 'other players are told about the shot (tracers)');
 ok(a.of('shot').length === 0, 'shooter is not sent their own shot back');
 // keep firing until dead

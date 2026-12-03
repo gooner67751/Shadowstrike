@@ -1,4 +1,5 @@
 import { Dummy } from '../combat/Dummy.js';
+import { MAX_HP } from '../../../shared/pickups.js';
 
 // The other players. Each one is drawn with the same body model as the training dummies, smoothed between
 // the server's snapshots. They are only *visuals* + cosmetic hit targets (for local tracers/impacts): the real
@@ -18,7 +19,7 @@ export class RemotePlayers {
       let r = this.map.get(s.id);
       if (!r) {
         const d = new Dummy(this.scene, { x: s.x, y: s.y, z: s.z, facing: 0 });
-        d.respawnDelay = Infinity; d.setName(s.name);
+        d.respawnDelay = Infinity; d.setName(s.name); d.health.max = d.health.hp = MAX_HP;
         r = { id: s.id, d, tx: s.x, ty: s.y, tz: s.z, tyaw: s.yaw, hp: 100 };
         r.target = { id: s.id, get alive() { return d.alive; }, getHitboxes: () => d.getHitboxes(), takeDamage: () => ({ killed: false, dealt: 0, hp: d.health.hp, max: 100 }) };
         this.map.set(s.id, r); this.targets.push(r.target);

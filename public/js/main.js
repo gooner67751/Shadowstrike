@@ -24,6 +24,8 @@ import { SandboxStats } from '../../shared/sandboxStats.js';
 import { DmHud } from './ui/DmHud.js';
 import { Net } from './net/Net.js';
 import { RemotePlayers } from './net/RemotePlayers.js';
+import { PickupVisuals } from './world/PickupVisuals.js';
+import { MAX_HP } from '../../shared/pickups.js';
 
 const MAX_STEP = 1 / 120;   // physics substep (prevents tunneling at low FPS)
 const MAX_FRAME = 0.1;      // clamp huge frame gaps (tab switches)
@@ -41,7 +43,7 @@ try {
   const input = new Input(canvas);
   const arena = buildTestArena(gfx.scene);
   const player = new PlayerController(arena.world);
-  const hud = new HUD();
+  const hud = new HUD(); hud.setArmor(0);
   const sfx = new Sfx();
   // ---- player settings (sensitivity, keybinds, FOV, volume), saved in this browser ----
   let settings = loadSettings();
@@ -55,7 +57,7 @@ try {
   vm.resize(gfx.camera.aspect);
 
   const dummies = arena.dummies.map((d) => new Dummy(gfx.scene, { ...d, facing: Math.PI }));
-  const health = new Health(100);
+  const health = new Health(MAX_HP);
   const me = { name: 'player' };   // identity used so you can never shoot yourself
 
   // ---------------------------------------------------------------- combat wiring
@@ -132,6 +134,7 @@ try {
   const DM_BOTS = 3;
   const dmBots = Array.from({ length: DM_BOTS }, (_, i) => {
     const b = new Dummy(matchScene, { x: 0, z: 0, facing: Math.PI });
+    b.health.max = b.health.hp = MAX_HP;
     b.respawnDelay = Infinity;     // they come back only when the next round starts
     b.group.visible = false; b.id = 'bot' + (i + 1); b.name = 'Stand-in ' + (i + 1);
     return b;
@@ -301,6 +304,7 @@ try {
   let netMode = 'deathmatch', seriesWinner = null;
   let net = null, netGen = 0, netTimer = 0, onlineState = null, netReload = false, netNotice = '', netNoticeUntil = 0;
   const remote = new RemotePlayers(matchScene);
+  const pickupVis = new PickupVisuals(matchScene);
   const netDir = [0, 0, -1];
 
   function startOfflineGg(now, why) {
@@ -324,7 +328,7 @@ try {
 
   function stopOnline() {
     if (net) net.close();
-    net = null; onlineState = null; netGen++; remote.clear(); remote.targets.length = 0;
+    net = null; onlineState = null; netGen++; remote.clear(); remote.targets.length = 0; pickupVis.clear(); hud.setArmor(0);
   }
 
   function startOnline(now, which = 'deathmatch') {
@@ -340,7 +344,7 @@ try {
       net = n; onlineState = w.state; dmFrozen = w.state.phase === 'countdown' || w.state.phase === 'waiting';
       $('mode-label').textContent = `${MODES[which].name}  -  ONLINE`;
       wireNet(n);
-      remote.sync(w.state.phase === 'waiting' ? [] : w.players, n.id);
+      remote.sync(w.state.phase === 'waiting' ? [] : w.players, n.id); pickupVis.sync(w.pickups || []);
     }).catch(() => {
       if (gen !== netGen || mode !== 'match') return;
       dmFrozen = false; offline('server unreachable');
@@ -357,6 +361,7 @@ try {
     n.on('spectate', () => { dead = true; deathAt = t(); deathT = 0; hud.setDead(true, 0, 'Joined mid-round - spectating until the next round'); });
     n.on('hp', (m) => {
       if (m.hp < health.hp) { hud.damageFlash(clamp(0.35 + (health.hp - m.hp) / 60, 0.35, 1)); flinchRoll = (Math.random() - 0.5) * 0.12; flinchPitch = 0.03; sfx.hurt(); }
+      if (m.ev) hud.toast('ARMOR BLOCKED', 700);
       health.hp = m.hp;
       if (m.hp <= 0 && health.alive) { health.alive = false; die(t()); }
     });
@@ -366,6 +371,12 @@ try {
       let melee = false; try { melee = !!getWeapon(m.w).melee; } catch { /* */ }
       if (!melee) for (const e of m.ends) { const end = new THREE.Vector3(...e); fx.tracer(o, end, m.ends.length > 1 ? { width: 0.008, len: 4 } : {}); }
       try { const wd = getWeapon(m.w); if (wd.melee) sfx.slash(); else sfx.shoot(wd.sound); } catch { /* unknown weapon */ }
+    });
+    n.on('pickups', (m) => pickupVis.sync(m.list || []));
+    n.on('armor', (m) => hud.setArmor(m.n));
+    n.on('pk', (m) => {
+      sfx.pickup();
+      if (m.type === 'armor') { hud.setArmor(m.armor); hud.toast(`+ARMOR  (${m.armor}/5)`); } else hud.toast(`+${m.amount} AMMO`);
     });
     n.on('correct', (m) => { player.pos[0] = m.x; player.pos[1] = m.y; player.pos[2] = m.z; player.vel[0] = player.vel[1] = player.vel[2] = 0; });
     n.on('profile', (m) => { Object.assign(profile.stats, m.stats); saveProfile(profile); });
@@ -619,7 +630,7 @@ try {
 
     // ---- online deathmatch ----
     if (net) {
-      remote.update(dt, now);
+      remote.update(dt, now); pickupVis.update(dt);
       if (onlineState) { netMode === 'gungame' ? dmHud.setGunGame(onlineState, net.id, GG_NAMES) : dmHud.setState(onlineState, net.id); dmHud.showBoard(input.isDown('Tab')); }
     }
 
@@ -689,7 +700,7 @@ try {
   requestAnimationFrame(frame);
 
   // Test hook for automated checks.
-  window.__arena = { player, world: arena.world, input, weapons, dummies, health, hud, fx, vm, me, dmBots, getDm: () => dm, getGg: () => gg, syncProfile, isServerProfile: () => serverProfile, getNet: () => net, remote, sbStats, isFrozen: () => dmFrozen, enterMatch: (id) => enterMatch(id, performance.now() / 1000), enterLobby, getMode: () => mode, lobby, profile, loadoutUI, isLoadoutOpen: () => loadoutOpen, damagePlayer: (n) => damagePlayer(n, last) };
+  window.__arena = { pickupVis, player, world: arena.world, input, weapons, dummies, health, hud, fx, vm, me, dmBots, getDm: () => dm, getGg: () => gg, syncProfile, isServerProfile: () => serverProfile, getNet: () => net, remote, sbStats, isFrozen: () => dmFrozen, enterMatch: (id) => enterMatch(id, performance.now() / 1000), enterLobby, getMode: () => mode, lobby, profile, loadoutUI, isLoadoutOpen: () => loadoutOpen, damagePlayer: (n) => damagePlayer(n, last) };
 } catch (e) {
   console.error(e);
   $('error').textContent = 'Failed to start: ' + e.message + ' (Three.js is loaded from a CDN - check your internet connection.)';

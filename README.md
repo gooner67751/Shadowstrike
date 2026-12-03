@@ -119,3 +119,9 @@ Press **K** in the lobby (or Esc, then SETTINGS) for mouse sensitivity, ADS sens
 
 ## Changing the website address (Render)
 A Render service's `*.onrender.com` name is fixed when the service is created. To get a new one: create a new Web Service from the same GitHub repo with the name you want (that name becomes the URL, a random suffix is added only if it is taken), then delete the old service so the old address stops working. Your own domain (custom domain) is the only way to pick any address you like.
+
+## 250 HP, ammo crates and armor
+- Every player has **250 HP** (training dummies in the Sandbox stay at 100).
+- Online matches scatter **5 ammo crates** (+20 ammo for the gun in your hands) and **3 armor pieces** at random open spots. Walk over one to take it. Taken ones come back later somewhere else (crates after 40 s, armor after 90 s) and everything is re-scattered each round.
+- **Armor:** up to 5 pieces, lost when you die. Each piece gives a 8% chance that a bullet hitting you only does half damage (max 40%).
+- All of it is decided by the server. Tunables live in `shared/pickups.js`.

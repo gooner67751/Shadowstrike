@@ -228,3 +228,9 @@ button#open-settings:hover { border-color: var(--accent); color: var(--accent); 
 .st-note { font-size: 12px; opacity: .55; }
 .st-panel button#st-close, .st-panel button#st-reset { background: var(--accent); color: #04121a; border: 0; border-radius: 8px; font-weight: 800; padding: 9px 20px; cursor: pointer; }
 .st-panel button#st-reset { background: transparent; color: var(--text); border: 1px solid rgba(255,255,255,.25); margin-top: 14px; }
+
+#armor-row { margin-top: 7px; display: flex; align-items: center; gap: 8px; font: 700 12px "Segoe UI", system-ui, sans-serif; letter-spacing: 3px; color: var(--muted); }
+#armor-pips i { display: inline-block; width: 18px; height: 9px; margin-right: 4px; border-radius: 2px; background: rgba(255,255,255,.14); }
+#armor-pips i.on { background: #3ec8ff; box-shadow: 0 0 8px #3ec8ff; }
+#pk-toast { position: absolute; left: 50%; bottom: 22%; transform: translateX(-50%); font: 800 20px "Segoe UI", system-ui, sans-serif; letter-spacing: 3px; color: #fff; text-shadow: 0 2px 10px rgba(0,0,0,.8); opacity: 0; transition: opacity .25s; pointer-events: none; }
+#pk-toast.show { opacity: 1; }

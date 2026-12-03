@@ -9,6 +9,7 @@ import { WeaponState } from '../shared/weaponState.js';
 import { getWeapon, validForSlot, isPlayableUtility, DEFAULT_LOADOUT } from '../shared/weapons.js';
 import { fireRays, spreadFor, resolveShot, damageFor, playerHitboxes } from '../shared/combat.js';
 import { MoveValidator } from '../shared/movement.js';
+import { Pickups, findPickupSpots, evadeChance, PICKUPS, MAX_HP } from '../shared/pickups.js';
 
 const lerp = (a, b, t) => a + (b - a) * t;
 const num = (v, lo, hi) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : null);
@@ -34,7 +35,7 @@ class ServerPlayer {
   constructor(id, name, loadout, conn) {
     this.id = id; this.name = name; this.loadout = loadout; this.conn = conn;
     this.pos = [0, 0, 0]; this.yaw = 0; this.pitch = 0; this.crouch = false; this.onGround = true;
-    this.hp = 100; this.alive = false; this.respawnAt = 0; this.key = null; this.playAcc = 0;
+    this.hp = MAX_HP; this.armor = 0; this.alive = false; this.respawnAt = 0; this.key = null; this.playAcc = 0;
     this.slots = { 1: null, 2: null, 3: null, 4: null }; this.slot = 1; this.heal = null;
     this.in = { trig: false, ads: false, dir: [0, 0, -1], want: 0, reload: false };
     this.adsT = 0; this.bloom = 0; this.speedRatio = 0; this.lastInAt = 0; this.eye = EYE.stand; this.mv = null;
@@ -58,6 +59,7 @@ export class GameRoom {
     this.mode = mode; this.gg = mode === 'gungame'; this.cfg = { minPlayers: ROOM_MIN_PLAYERS, ...dm };
     this.world = world; this.spawns = spawns; this.rng = rng;
     this.dm = this._newRules();      // the shared rules object (Deathmatch or GunGame)
+    this.pickups = new Pickups({ spots: findPickupSpots(this.world, this.spawns), rng: this.rng });
     this.players = new Map();
     this.time = 0; this.nextId = 1; this.tickNo = 0;
   }
@@ -77,7 +79,7 @@ export class GameRoom {
     const ph = this.dm.phase;
     if (ph === 'countdown' || (this.gg && ph === 'live')) this._spawn(p, this._randomSpawn());   // (re-assigned below if this player starts the round)
     else { const s = this._randomSpawn(); p.pos = [s.x, s.y, s.z]; p.alive = false; }   // waiting for players, or joined mid-round
-    p.send({ t: 'welcome', id, name: p.name, mode: this.mode, state: this.dm.getState(id), players: this._snapPlayers() });
+    p.send({ t: 'welcome', id, name: p.name, mode: this.mode, state: this.dm.getState(id), players: this._snapPlayers(), pickups: this.pickups.list() });
     if (!this.gg && !p.alive && this.dm.phase === 'live') p.send({ t: 'spectate' });   // joined mid-round: watch until the next one
     this._flush();
     return p;
@@ -97,7 +99,7 @@ export class GameRoom {
 
   _spawn(p, s) {
     p.pos = [s.x, s.y, s.z]; p.yaw = s.yaw; p.pitch = 0; p.crouch = false;
-    p.hp = 100; p.alive = true; p.adsT = 0; p.bloom = 0;
+    p.hp = MAX_HP; p.armor = 0; p.alive = true; p.adsT = 0; p.bloom = 0;
     p.mv ||= new MoveValidator(this.world); p.mv.reset(p.pos); p.lastInAt = this.time;
     const lo = this.gg ? { primary: this.dm.weaponFor(p.id), secondary: null } : p.loadout;
     const ws = (id) => (id && (id === lo.primary || id === lo.secondary || isPlayableUtility(id)) ? new WeaponState(getWeapon(id)) : null);
@@ -105,6 +107,7 @@ export class GameRoom {
     p.heal = null;
     p.slot = 1; p.slots[1].equip(this.time);
     p.in.trig = false; p.in.reload = false; p.in.want = 0;
+    p.send({ t: 'armor', n: 0 });
     p.send({ t: 'spawn', x: s.x, y: s.y, z: s.z, yaw: s.yaw, loadout: lo });
   }
 
@@ -156,11 +159,36 @@ export class GameRoom {
         if (p.alive) { this._stepHeal(p, dt); this._stepWeapons(p, dt); }
         else if (this.gg && this.time >= p.respawnAt) this._spawn(p, this._randomSpawn());   // Gun Game: back after a few seconds
       }
+      this._stepPickups();
     }
     if (this.tickNo % 2 === 0 && this.players.size) {
       const players = this._snapPlayers();
       for (const p of this.players.values()) p.send({ t: 'snap', state: this.dm.getState(p.id), players });
     }
+  }
+
+  /** Ammo crates and armor pieces: walk over one to take it (only if it would actually help you). */
+  _stepPickups() {
+    if (this.pickups.update(this.time)) this._broadcast({ t: 'pickups', list: this.pickups.list() });
+    for (const p of this.players.values()) {
+      if (!p.alive) continue;
+      const it = this.pickups.near(p.pos, (c) => (c.type === 'armor' ? p.armor < PICKUPS.armor.max : !!this._ammoTarget(p)));
+      if (!it) continue;
+      if (it.type === 'armor') { p.armor++; p.send({ t: 'pk', type: 'armor', armor: p.armor }); }
+      else {
+        const ws = this._ammoTarget(p), add = Math.min(PICKUPS.ammo.amount, ws.def.reserve - ws.reserve);
+        ws.reserve += add; p.send({ t: 'pk', type: 'ammo', amount: add, weapon: ws.def.name });
+      }
+      this.pickups.take(it.id, this.time);
+      this._broadcast({ t: 'pickups', list: this.pickups.list() });
+    }
+  }
+
+  /** Which weapon an ammo crate refills: the one in your hands, else your primary, else your secondary. */
+  _ammoTarget(p) {
+    const ok = (ws) => ws && !ws.def.melee && !ws.def.heal && ws.def.reserve > 0 && ws.reserve < ws.def.reserve;
+    const cur = p.slots[p.slot];
+    return ok(cur) ? cur : ok(p.slots[1]) ? p.slots[1] : ok(p.slots[2]) ? p.slots[2] : null;
   }
 
   _snapPlayers() {
@@ -174,9 +202,9 @@ export class GameRoom {
   /** Med Kit: restore HP over time (server-side, so it can't be faked). */
   _stepHeal(p, dt) {
     if (!p.heal) return;
-    const h = Math.min(p.heal.left, p.heal.rate * dt, 100 - p.hp);
+    const h = Math.min(p.heal.left, p.heal.rate * dt, MAX_HP - p.hp);
     p.hp += h; p.heal.left -= h;
-    if (p.hp >= 100 || p.heal.left <= 1e-6) p.heal = null;
+    if (p.hp >= MAX_HP || p.heal.left <= 1e-6) p.heal = null;
     if (this.tickNo % 3 === 0 || !p.heal) p.send({ t: 'hp', hp: Math.ceil(p.hp), heal: true });
   }
 
@@ -201,7 +229,7 @@ export class GameRoom {
   _fire(p, ws) {
     const def = ws.def;
     if (def.heal) {                                     // Med Kit
-      if (p.hp >= 100 || p.heal) { ws.mag = Math.min(def.mag, ws.mag + 1); return; }   // nothing to heal: keep the charge
+      if (p.hp >= MAX_HP || p.heal) { ws.mag = Math.min(def.mag, ws.mag + 1); return; }   // nothing to heal: keep the charge
       p.heal = { left: def.heal.total, rate: def.heal.total / def.heal.time };
       return;
     }
@@ -217,7 +245,9 @@ export class GameRoom {
       if (hit.type === 'target') {
         let a = per.get(hit.target);
         if (!a) per.set(hit.target, (a = { damage: 0, head: false, point: hit.point }));
-        a.damage += damageFor(def, hit.dist, hit.zone);
+        let dmg = damageFor(def, hit.dist, hit.zone);
+        if (hit.target.armor > 0 && this.rng() < evadeChance(hit.target.armor)) { dmg = Math.max(1, Math.round(dmg / 2)); a.evaded = (a.evaded || 0) + 1; }   // armor: this bullet only does half damage
+        a.damage += dmg;
         if (hit.zone === 'head') a.head = true;
         a.point = hit.point;
       }
@@ -228,8 +258,8 @@ export class GameRoom {
       const res = target.takeDamage(a.damage);
       if (res.dealt <= 0) continue;
       this._stat(p, { damage: res.dealt }, true);
-      target.send({ t: 'hp', hp: Math.ceil(res.hp), from: p.id, head: a.head });
-      p.send({ t: 'hit', victim: target.id, damage: a.damage, head: a.head, killed: res.killed, point: a.point.map((v) => +v.toFixed(2)) });
+      target.send({ t: 'hp', hp: Math.ceil(res.hp), from: p.id, head: a.head, ev: a.evaded || 0 });
+      p.send({ t: 'hit', victim: target.id, damage: res.dealt, evaded: a.evaded || 0, head: a.head, killed: res.killed, point: a.point.map((v) => +v.toFixed(2)) });
       if (res.killed) { target.respawnAt = this.time + GG_RESPAWN; this.dm.recordKill(p.id, target.id, { weapon: def.name, headshot: a.head }); }
     }
     this._flush();
@@ -275,6 +305,7 @@ export class GameRoom {
       if (e.type === 'roundCountdown' || e.type === 'countdown') {
         const ids = [...this.players.keys()];
         const spawns = assignSpawns(ids, this.spawns, this.rng);
+        this.pickups.reset(this.time); this._broadcast({ t: 'pickups', list: this.pickups.list() });
         for (const p of this.players.values()) this._spawn(p, spawns.get(p.id));
       }
     }

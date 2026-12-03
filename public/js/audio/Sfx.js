@@ -103,4 +103,5 @@ export class Sfx {
   hurt() { if (!this.ctx) return; const t = this._t; this._tone(t, 110, 55, 0.22, 0.6); this._noise(t, 0.18, { type: 'lowpass', freq: 700, gain: 0.5 }); }
   death() { if (!this.ctx) return; const t = this._t; this._tone(t, 220, 40, 0.9, 0.6, 'sawtooth'); this._noise(t, 0.7, { type: 'lowpass', freq: 400, gain: 0.5 }); }
   respawn() { if (!this.ctx) return; const t = this._t; this._tone(t, 330, 660, 0.25, 0.25, 'triangle'); }
+  pickup() { if (!this.ctx) return; const t = this._t; this._tone(t, 520, 780, 0.09, 0.25, 'triangle'); this._tone(t + 0.08, 780, 1040, 0.12, 0.25, 'triangle'); }
 }

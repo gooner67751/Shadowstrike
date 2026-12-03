@@ -6,7 +6,7 @@ const MODE_LABEL = { auto: 'Full-auto', semi: 'Semi-auto', burst: 'Burst' };
 export class HUD {
   constructor() {
     this.el = {
-      hpNum: $('hp-num'), hpBar: $('hp-bar'), health: $('health'),
+      hpNum: $('hp-num'), armorPips: $('armor-pips'), toast: $('pk-toast'), hpBar: $('hp-bar'), health: $('health'),
       ammo: $('ammo'), mag: $('ammo-mag'), res: $('ammo-res'), wname: $('wname'), mode: $('firemode'),
       slots: [...document.querySelectorAll('.slot')],
       crosshair: $('crosshair'), hit: $('hitmarker'), vignette: $('vignette'),
@@ -20,6 +20,18 @@ export class HUD {
 
   /** Only touch the DOM when a value actually changed (cheap per-frame updates). */
   _set(key, node, text) { if (this._last[key] !== text) { this._last[key] = text; node.textContent = text; } }
+
+  /** Armor pieces worn (0..max) as little pips under the health bar. */
+  setArmor(n, max = 5) {
+    if (this._last.armor === n) return; this._last.armor = n;
+    this.el.armorPips.innerHTML = Array.from({ length: max }, (_, i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('');
+  }
+
+  /** Short message in the lower middle of the screen ("+20 AMMO", "ARMOR BLOCKED"). */
+  toast(text, ms = 1400) {
+    const el = this.el.toast; el.textContent = text; el.classList.add('show');
+    clearTimeout(this._toastT); this._toastT = setTimeout(() => el.classList.remove('show'), ms);
+  }
 
   setHealth(hp, max) {
     const h = Math.ceil(hp);

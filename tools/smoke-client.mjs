@@ -98,7 +98,7 @@ els['to-lobby']._l.click[0]({});
 ok(A.getMode() === 'lobby' && document.body.classList.contains('in-lobby'), 'RETURN TO LOBBY goes back');
 A.enterMatch('sandbox'); run(1);
 ok(A.getMode() === 'match' && /SANDBOX/.test(els['mode-label'].textContent), 're-entering a match works');
-ok(els['hp-num'].textContent === '100', 'HUD shows 100 HP');
+ok(els['hp-num'].textContent === '250', 'HUD shows 250 HP');
 ok(els.wname.textContent === 'Assault Rifle' && els['ammo-mag'].textContent === '30' && els['ammo-res'].textContent === '/ \u221e', 'HUD shows weapon + ammo (30 / infinite in sandbox)');
 ok(gl.depthClears > 0 && gl.renders >= 2 * 10, 'two-pass render (world then weapon) is running');
 
@@ -160,14 +160,14 @@ ok(!document.body.classList.contains('scoped'), 'scope overlay hides when releas
 
 // player damage, death, respawn
 const h0 = A.health.hp; tap('KeyH'); run(0.2);
-ok(A.health.hp === h0 - 25 && els['hp-num'].textContent === '75', 'H hurts the player and the HUD updates');
+ok(A.health.hp === h0 - 25 && els['hp-num'].textContent === '225', 'H hurts the player and the HUD updates');
 ok(parseFloat(els.vignette.style.opacity) > 0.1, 'damage vignette flashes');
-tap('KeyH'); tap('KeyH'); tap('KeyH'); run(0.2);
+A.damagePlayer(600); run(0.2);
 ok(!A.health.alive && document.body.classList.contains('dead'), 'dying shows the eliminated screen');
 mouse(0, true); const shotsBefore = W.stats.shotsFired; run(0.5); mouse(0, false);
 ok(W.stats.shotsFired === shotsBefore, 'dead players cannot shoot');
 run(3.5);
-ok(A.health.alive && A.health.hp === 100 && !document.body.classList.contains('dead'), 'respawn restores health and clears the death screen');
+ok(A.health.alive && A.health.hp === 250 && !document.body.classList.contains('dead'), 'respawn restores health and clears the death screen');
 
 // no self damage + wall blocking at the real arena
 const before = A.health.hp; mouse(0, true); run(1); mouse(0, false); ok(A.health.hp === before, 'your own shots never hurt you');
@@ -199,7 +199,7 @@ for (const id of ['bot2', 'bot3']) DM.recordKill('me', id);
 run(0.3);
 ok(DM.phase === 'over' && DM.winnerId === 'me' && A.profile.stats.wins === 1 && A.profile.stats.kills >= 1, 'last survivor wins; profile kills/wins saved');
 ok(els['dm-banner'].innerHTML.includes('VICTORY'), 'victory banner shows');
-run(8); ok(DM.round === 2 && DM.phase === 'countdown' && A.health.hp === 100 && A.dmBots.every((b) => b.alive), 'next round starts: everyone back');
+run(8); ok(DM.round === 2 && DM.phase === 'countdown' && A.health.hp === 250 && A.dmBots.every((b) => b.alive), 'next round starts: everyone back');
 run(4.5);
 A.damagePlayer(500); run(0.3);
 ok(document.body.classList.contains('dead') && DM.players.get('me').alive === false, 'dying in DM -> eliminated, spectating');
@@ -271,8 +271,9 @@ A.enterMatch('deathmatch'); ok(!document.body.classList.contains('in-sandbox') &
   const bd = aim(bp.pos, me.pos);
   const bobFire = () => bob.send(JSON.stringify({ t: 'in', x: 0, y: 0.1, z: 47, yaw: 0, pitch: 0, dir: bd, trig: true }));
   bobFire(); const iv = setInterval(bobFire, 30);
-  ok(await until(() => A.health.hp < 100), 'server damage reaches the client (HP drops)');
-  ok(parseFloat(els.vignette.style.opacity) > 0 || A.health.hp < 100, 'damage feedback shown');
+ok(A.pickupVis.map.size === 8, 'online: ammo crates and armor pieces are drawn (' + A.pickupVis.map.size + ')');
+  ok(await until(() => A.health.hp < 250), 'server damage reaches the client (HP drops)');
+  ok(parseFloat(els.vignette.style.opacity) > 0 || A.health.hp < 250, 'damage feedback shown');
   ok(await until(() => document.body.classList.contains('dead'), 6000), 'server kills the player -> eliminated screen');
   clearInterval(iv); bob.send(JSON.stringify({ t: 'in', x: 0, y: 0.1, z: 47, yaw: 0, pitch: 0, dir: bd, trig: false }));
   ok(A.profile.stats.deaths >= 1, 'death counted');
@@ -285,7 +286,7 @@ A.enterMatch('deathmatch'); ok(!document.body.classList.contains('in-sandbox') &
   await until(() => A.remote.map.size === 1 && Math.abs([...A.remote.map.values()][0].d.group.position.z - 47) < 0.3, 2000);
   const kills0 = A.profile.stats.kills, wins0 = A.profile.stats.wins;
   mouse(0, true);
-  ok(await until(() => { W.recoil.reset(); P.pitch = 0; W.refillAll(); return bp.hp < 100; }, 5000), 'my shots damage the other player on the server');
+  ok(await until(() => { W.recoil.reset(); P.pitch = 0; W.refillAll(); return bp.hp < 250; }, 5000), 'my shots damage the other player on the server');
   ok(await until(() => { W.recoil.reset(); P.pitch = 0; W.refillAll(); return srv.room.dm.phase === 'over'; }, 8000), 'killing the last opponent ends the round');
   mouse(0, false);
   ok(await until(() => /VICTORY/.test(els['dm-banner'].innerHTML)), 'victory banner');
@@ -354,10 +355,10 @@ A.enterMatch('deathmatch'); ok(!document.body.classList.contains('in-sandbox') &
   A.profile.loadout.utility1 = 'med_kit'; A.enterLobby(); A.enterMatch('sandbox'); run(0.5);
   tap('Digit3'); run(0.8); ok(W.current.def.id === 'med_kit' && /Use when hurt/.test(els.firemode.textContent), 'med kit equipped');
   mouse(0, true); run(0.1); mouse(0, false); run(0.8); ok(W.current.mag === 1, 'at full health the med kit is not wasted');
-  tap('KeyH'); tap('KeyH'); tap('KeyH'); run(0.3); const low = A.health.hp; ok(low === 25, 'hurt to 25 HP');
+  tap('KeyH'); tap('KeyH'); tap('KeyH'); run(0.3); const low = A.health.hp; ok(low === 175, 'hurt to 175 HP');
   mouse(0, true); run(0.1); mouse(0, false); run(0.3); ok(W.current.mag === 0, 'med kit used');
-  run(1); const mid = A.health.hp; ok(mid > low && mid < 60, `healing is gradual (${low} -> ${mid})`);
-  run(4); ok(A.health.hp === 85, `heals 60 HP in total (hp ${A.health.hp})`);
+  run(1); const mid = A.health.hp; ok(mid > low && mid < 235, `healing is gradual (${low} -> ${mid})`);
+  run(4); ok(A.health.hp === 235, `heals 60 HP in total (hp ${A.health.hp})`);
   A.profile.loadout.utility1 = 'knife';
 }
 ok(errors.length === 0, 'no console errors during the whole session (' + errors.slice(0, 2).join(' | ') + ')');
