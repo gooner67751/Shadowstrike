@@ -7,7 +7,7 @@ import { ProfileStore, publicProfile } from './ProfileStore.js';
 import { GunGame } from '../shared/modes/GunGame.js';
 import { WeaponState } from '../shared/weaponState.js';
 import { getWeapon, validForSlot, isPlayableUtility, DEFAULT_LOADOUT } from '../shared/weapons.js';
-import { fireRays, resolveShot, damageFor, playerHitboxes } from '../shared/combat.js';
+import { fireRays, spreadFor, resolveShot, damageFor, playerHitboxes } from '../shared/combat.js';
 import { MoveValidator } from '../shared/movement.js';
 
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -37,7 +37,7 @@ class ServerPlayer {
     this.hp = 100; this.alive = false; this.respawnAt = 0; this.key = null; this.playAcc = 0;
     this.slots = { 1: null, 2: null, 3: null, 4: null }; this.slot = 1; this.heal = null;
     this.in = { trig: false, ads: false, dir: [0, 0, -1], want: 0, reload: false };
-    this.adsT = 0; this.speedRatio = 0; this.lastInAt = 0; this.eye = EYE.stand; this.mv = null;
+    this.adsT = 0; this.bloom = 0; this.speedRatio = 0; this.lastInAt = 0; this.eye = EYE.stand; this.mv = null;
   }
   get position() { return { x: this.pos[0], y: this.pos[1], z: this.pos[2] }; }
   getHitboxes() { return playerHitboxes(this.pos[0], this.pos[1], this.pos[2], this.crouch); }
@@ -97,7 +97,7 @@ export class GameRoom {
 
   _spawn(p, s) {
     p.pos = [s.x, s.y, s.z]; p.yaw = s.yaw; p.pitch = 0; p.crouch = false;
-    p.hp = 100; p.alive = true; p.adsT = 0;
+    p.hp = 100; p.alive = true; p.adsT = 0; p.bloom = 0;
     p.mv ||= new MoveValidator(this.world); p.mv.reset(p.pos); p.lastInAt = this.time;
     const lo = this.gg ? { primary: this.dm.weaponFor(p.id), secondary: null } : p.loadout;
     const ws = (id) => (id && (id === lo.primary || id === lo.secondary || isPlayableUtility(id)) ? new WeaponState(getWeapon(id)) : null);
@@ -195,6 +195,7 @@ export class GameRoom {
     if (pf.dry) ws.startReload(now);
     for (const t of pf.shots) { if (!p.alive || ws !== p.slots[p.slot]) break; this._fire(p, ws); }
     if (pf.shots.length && ws.mag === 0) ws.startReload(now);
+    p.bloom = Math.max(0, p.bloom - ws.def.spread.recover * dt);
   }
 
   _fire(p, ws) {
@@ -205,8 +206,10 @@ export class GameRoom {
       return;
     }
     const origin = [p.pos[0], p.pos[1] + p.eye, p.pos[2]];
-    const dirs = fireRays(def, p.in.dir);
+    const spread = spreadFor(def, { ads: p.adsT, bloom: p.bloom, speedRatio: p.speedRatio, onGround: p.onGround, crouching: p.crouch });
+    const dirs = fireRays(def, p.in.dir, spread, this.rng);
     const targets = [...this.players.values()].filter((t) => t !== p && t.alive);
+    p.bloom = Math.min(def.spread.max, p.bloom + def.spread.perShot);
     const per = new Map(), ends = [];
     for (const d of dirs) {
       const hit = resolveShot(this.world, targets, origin, d, def.range.max, p);

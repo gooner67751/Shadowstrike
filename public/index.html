@@ -16,7 +16,7 @@
   <div id="lobbyhud">
     <div id="name-card">Player</div>
     <div id="prompt"></div>
-    <div id="lobby-help"><kbd>WASD</kbd> move &nbsp; <kbd>E</kbd> sprint &nbsp; <kbd>F</kbd> enter portal</div>
+    <div id="lobby-help"><kbd>WASD</kbd> move &nbsp; <kbd>E</kbd> sprint &nbsp; <kbd>F</kbd> enter portal &nbsp; <kbd>K</kbd> settings</div>
   </div>
 
   <!-- ===== HUD (visible while playing) ===== -->
@@ -105,10 +105,11 @@
       <h1>SHADOW<span>STRIKE</span></h1>
       <p class="tag">M4 &middot; Deathmatch</p>
       <button id="play">PLAY</button>
+      <button id="open-settings">SETTINGS</button>
       <button id="to-lobby">RETURN TO LOBBY</button>
       <div class="cols">
         <table class="controls">
-          <tr><td>W A S D</td><td>Move</td></tr>
+          <tr><td>W A S D</td><td>Move (rebind in Settings)</td></tr>
           <tr><td>Mouse</td><td>Look</td></tr>
           <tr><td>Space</td><td>Jump</td></tr>
           <tr><td>E</td><td>Sprint</td></tr>
@@ -128,6 +129,8 @@
       <p id="error" class="error"></p>
     </div>
   </div>
+
+  <div id="settings"></div>
 
   <script type="module" src="js/main.js"></script>
 </body>

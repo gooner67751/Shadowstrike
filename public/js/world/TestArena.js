@@ -57,7 +57,10 @@ export function buildTestArena(scene) {
   }
 
   /** Box with center x/z, base y, size w/h/d. Adds mesh + collider. */
+  let cityDone = false; const cityRects = [];
+  const inCity = (x0, x1, z0, z1) => cityDone && cityRects.some(([a0, a1, b0, b1]) => x0 < a1 + 0.8 && x1 > a0 - 0.8 && z0 < b1 + 0.8 && z1 > b0 - 0.8);
   function box(cx, by, cz, w, h, d, color = 0x3a4256) {
+    if (inCity(cx - w / 2, cx + w / 2, cz - d / 2, cz + d / 2)) return null;
     const geo = new THREE.BoxGeometry(w, h, d);
     // Scale UVs so grid cells are ~2m regardless of box size.
     const uv = geo.attributes.uv;
@@ -98,6 +101,7 @@ export function buildTestArena(scene) {
 
   /** Round object (barrel, silo). Collider is a square slightly narrower than the diameter. */
   function cyl(cx, by, cz, r, h, color = 0x8a9099, metal = 0.5) {
+    if (inCity(cx - r, cx + r, cz - r, cz + r)) return;
     const m = new THREE.Mesh(
       new THREE.CylinderGeometry(r, r, h, 28),
       new THREE.MeshStandardMaterial({ color, roughness: 0.45, metalness: metal })
@@ -112,6 +116,7 @@ export function buildTestArena(scene) {
   /** Glowing accent strip (visual only, no collision). Keep it off any existing face plane. */
   const glow = new THREE.MeshBasicMaterial({ color: 0xa06bff });
   function strip(x, y, z, w, h, d) {
+    if (inCity(x - w / 2, x + w / 2, z - d / 2, z + d / 2)) return;
     const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), glow);
     m.position.set(x, y, z);
     group.add(m);
@@ -141,6 +146,81 @@ export function buildTestArena(scene) {
   strip(0, 3.3, -7.05, 14, 0.08, 0.06);
   strip(0, 3.3, 7.05, 14, 0.08, 0.06);
 
+  // ===========================================================================
+  // CATWALK (reached by a long ramp)
+  // ===========================================================================
+  box(38, 4, -24, 16, 0.5, 5, 0x394058);
+  for (const [lx, lz] of [[31, -26], [45, -26], [31, -22], [45, -22]]) box(lx, 0, lz, 0.6, 4, 0.6, 0x2a3142);
+  ramp(14, -24, '+x', 16, 5, 0, 4.5);
+
+  // ===========================================================================
+  // OVERPASS: walk over it or under it
+  // ===========================================================================
+  box(-8, 3, -28, 12, 0.5, 5, 0x394058);
+  ramp(-26, -28, '+x', 12, 5, 0, 3.5);
+  ramp(10, -28, '-x', 12, 5, 0, 3.5);
+
+  // Sniper tower: deck + parapet (back and sides, open at the ramp end) + own ramp
+  box(30, 4, 36, 7, 0.5, 7, 0x394058);
+  for (const [lx, lz] of [[27, 33.2], [33, 33.2], [27, 38.8], [33, 38.8]]) box(lx, 0, lz, 0.9, 4, 0.9, 0x2a3142);
+  box(30, 4.5, 32.75, 7, 1.1, 0.5, 0x55627f);        // back parapet (full width)
+  box(26.75, 4.5, 36.25, 0.5, 1.1, 6.5, 0x55627f);   // side parapets stop short of the back one
+  box(33.25, 4.5, 36.25, 0.5, 1.1, 6.5, 0x55627f);
+  ramp(30, 52, '-z', 12.5, 3.6, 0, 4.5);
+
+  // Bunker (10x10): door in the north wall, shoot-through window in the south wall.
+  // Walls are laid out edge to edge so none of them overlap.
+  const BK = 0x6b7280;
+  box(8.8, 0, 39.25, 3.6, 3.2, 0.5, BK);      // north wall, left of door (door is x 10.6..13.4)
+  box(15.2, 0, 39.25, 3.6, 3.2, 0.5, BK);     // north wall, right of door
+  box(7.25, 0, 44, 0.5, 3.2, 9, BK);          // west wall
+  box(16.75, 0, 44, 0.5, 3.2, 9, BK);         // east wall
+  box(12, 0, 48.75, 9, 1.0, 0.5, BK);         // south wall: sill
+  box(12, 2.2, 48.75, 9, 1.0, 0.5, BK);       // south wall: lintel (window gap between)
+  box(12, 3.2, 44, 10.4, 0.4, 10.4, 0x4b5160); // roof
+  box(12, 0, 46, 2.2, 1.0, 1.2, 0x6b5a3e);    // crate inside
+  strip(12, 3.62, 38.78, 9.8, 0.08, 0.06);
+
+  // ===========================================================================
+  // CITY BLOCKS: big solid buildings fill most of the leftover floor, leaving lanes ~4 m wide between everything.
+  // Placed by a deterministic scan (no randomness) that avoids every existing obstacle, spawn point and dummy.
+  // ===========================================================================
+  const keepClear = [   // [x, z, radius]: spawns, dummies and the lane in front of the sandbox start
+    ...[[-50, -50], [0, -56], [50, -50], [-54, 0], [54, -2], [-50, 50], [50, 50], [0, 40], [-30, -30], [30, -30], [-8, 13], [30, 9],
+      [0, 57], [0, 28], [-40, -40], [40, 40], [0, 47], [3, 37], [-2, 27], [0, 3], [6, 52]].map(([x, z]) => [x, z, 3]),
+  ];
+  const placed = [];                   // existing + new footprints [x0, x1, z0, z1]
+  for (const b of world.boxes) if (b.max[1] > 0.01 && b.max[0] - b.min[0] < 100 && b.max[2] - b.min[2] < 100) placed.push([b.min[0], b.max[0], b.min[2], b.max[2], 2.0]);
+  for (const r of world.ramps) placed.push((r.axis === 0 ? [r.aMin, r.aMax, r.cMin, r.cMax] : [r.cMin, r.cMax, r.aMin, r.aMax]).concat(3));
+  const LANE = 2.8, EDGE = 56;
+  const sizes = [[34, 22], [22, 34], [28, 28], [40, 16], [16, 40], [24, 18], [18, 24], [16, 16], [12, 12], [10, 8], [8, 8], [6, 6]];   // biggest first: big buildings claim space, smaller ones fill what is left
+  const heights = [7, 9, 6, 8, 6.5, 9, 5.5];
+  const palette = [0x394058, 0x4a3f63, 0x2f4a4e, 0x5a4036, 0x3a4a68, 0x4f4f66, 0x40384f];
+  let n = 0;
+  for (let z = -EDGE; z <= EDGE; z += 1) {
+    for (let x = -EDGE; x <= EDGE; x += 1) {
+      for (let k = 0; k < sizes.length; k++) {
+        const [w, d] = sizes[k];
+        const x0 = x, x1 = x + w, z0 = z, z1 = z + d;
+        if (x1 > EDGE || z1 > EDGE) continue;
+        const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+        if (keepClear.some(([kx, kz, kr]) => kx > x0 - kr && kx < x1 + kr && kz > z0 - kr && kz < z1 + kr)) continue;
+        if (placed.some(([a0, a1, b0, b1, m]) => x0 < a1 + m && x1 > a0 - m && z0 < b1 + m && z1 > b0 - m)) continue;
+        const h = heights[n % heights.length];
+        
+        box(cx, 0, cz, w, h, d, palette[n % palette.length]);
+        placed.push([x0, x1, z0, z1, LANE]); cityRects.push([x0, x1, z0, z1]);
+        n++;
+        break;
+      }
+    }
+  }
+
+
+  // ===========================================================================
+  // CLUTTER: containers, crates, barrels, walls... only where a building did not already take the space
+  // ===========================================================================
+  cityDone = true;
   // ===========================================================================
   // SHIPPING CONTAINERS
   // ===========================================================================
@@ -176,20 +256,6 @@ export function buildTestArena(scene) {
   }
 
   // ===========================================================================
-  // CATWALK (reached by a long ramp)
-  // ===========================================================================
-  box(38, 4, -24, 16, 0.5, 5, 0x394058);
-  for (const [lx, lz] of [[31, -26], [45, -26], [31, -22], [45, -22]]) box(lx, 0, lz, 0.6, 4, 0.6, 0x2a3142);
-  ramp(14, -24, '+x', 16, 5, 0, 4.5);
-
-  // ===========================================================================
-  // OVERPASS: walk over it or under it
-  // ===========================================================================
-  box(-8, 3, -28, 12, 0.5, 5, 0x394058);
-  ramp(-26, -28, '+x', 12, 5, 0, 3.5);
-  ramp(10, -28, '-x', 12, 5, 0, 3.5);
-
-  // ===========================================================================
   // CHAIN-JUMP PLATFORMS: each is 0.9 m higher than the last (jump height is ~1.3 m)
   // ===========================================================================
   for (let i = 0; i < 4; i++) box(-50, 0, 46 - i * 4.2, 3, 0.9 * (i + 1), 3, 0x7c5fb4);
@@ -219,14 +285,6 @@ export function buildTestArena(scene) {
   // (each terrace is a separate 0.25 m slab stacked on the one below: touching, not overlapping)
   for (let i = 0; i < 5; i++) box(-46, 0.25 * i, -22, 18 - i * 3.6, 0.25, 18 - i * 3.6, 0x4d6b57);
 
-  // Sniper tower: deck + parapet (back and sides, open at the ramp end) + own ramp
-  box(30, 4, 36, 7, 0.5, 7, 0x394058);
-  for (const [lx, lz] of [[27, 33.2], [33, 33.2], [27, 38.8], [33, 38.8]]) box(lx, 0, lz, 0.9, 4, 0.9, 0x2a3142);
-  box(30, 4.5, 32.75, 7, 1.1, 0.5, 0x55627f);        // back parapet (full width)
-  box(26.75, 4.5, 36.25, 0.5, 1.1, 6.5, 0x55627f);   // side parapets stop short of the back one
-  box(33.25, 4.5, 36.25, 0.5, 1.1, 6.5, 0x55627f);
-  ramp(30, 52, '-z', 12.5, 3.6, 0, 4.5);
-
   // Barrel clusters
   for (const [x, z] of [[13, 14], [14.5, 14.4], [13.6, 15.8], [-24, 24], [-25.5, 24.5], [-24.5, 25.9], [-23, 25.4]]) {
     cyl(x, 0, z, 0.6, 1.2, 0xc2410c, 0.25);
@@ -247,19 +305,6 @@ export function buildTestArena(scene) {
   box(55, 0, -6, 8, 2.6, 1, 0x3c4458);
   box(50, 0, 0, 8, 2.6, 1, 0x3c4458);
 
-  // Bunker (10x10): door in the north wall, shoot-through window in the south wall.
-  // Walls are laid out edge to edge so none of them overlap.
-  const BK = 0x6b7280;
-  box(8.8, 0, 39.25, 3.6, 3.2, 0.5, BK);      // north wall, left of door (door is x 10.6..13.4)
-  box(15.2, 0, 39.25, 3.6, 3.2, 0.5, BK);     // north wall, right of door
-  box(7.25, 0, 44, 0.5, 3.2, 9, BK);          // west wall
-  box(16.75, 0, 44, 0.5, 3.2, 9, BK);         // east wall
-  box(12, 0, 48.75, 9, 1.0, 0.5, BK);         // south wall: sill
-  box(12, 2.2, 48.75, 9, 1.0, 0.5, BK);       // south wall: lintel (window gap between)
-  box(12, 3.2, 44, 10.4, 0.4, 10.4, 0x4b5160); // roof
-  box(12, 0, 46, 2.2, 1.0, 1.2, 0x6b5a3e);    // crate inside
-  strip(12, 3.62, 38.78, 9.8, 0.08, 0.06);
-
   // Window wall: posts with a sill and lintel, a gap to shoot (or jump) through
   box(19.5, 0, -9, 1, 3.2, 0.8, 0x59627a);
   box(25.5, 0, -9, 1, 3.2, 0.8, 0x59627a);
@@ -274,6 +319,7 @@ export function buildTestArena(scene) {
   box(-3, 0, -14, 4.4, 1.1, 1.1, 0x8a8f9c);
   box(3, 0, -16, 1.1, 1.1, 4.4, 0x8a8f9c);
   box(15, 0, 31, 1.1, 1.1, 4.4, 0x8a8f9c);
+
 
   return {
     world,

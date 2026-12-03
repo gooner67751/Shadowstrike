@@ -73,13 +73,25 @@ export function pelletOffsets(n) {
   return out;
 }
 
+/** Share of each weapon's original spread that is still applied: a small, fair amount of randomness. */
+export const SPREAD_SCALE = 0.3;
+
+/** Random cone half-angle (degrees) for the current state. Same formula on client (crosshair) and server (real shots). */
+export function spreadFor(def, { ads = 0, bloom = 0, speedRatio = 0, onGround = true, crouching = false } = {}) {
+  const sp = def.spread; if (!sp) return 0;
+  let deg = sp.hip + (sp.ads - sp.hip) * ads + bloom * (1 - 0.6 * ads);
+  deg += sp.move * Math.min(1.2, speedRatio) * (1 - 0.7 * ads);
+  if (!onGround) deg += sp.air * (1 - 0.5 * ads);
+  if (crouching) deg *= 0.7;
+  return deg * SPREAD_SCALE;
+}
+
 /**
- * Directions for every bullet of one shot. NO randomness: a single bullet goes exactly along `aimDir` (the crosshair);
- * a multi-pellet weapon fires a fixed pattern around it (def.pelletSpread degrees wide), so the same aim always gives
- * the same result.
+ * Directions for every bullet of one shot. A small random cone (spreadDeg) offsets the aim; a multi-pellet weapon then
+ * fires its fixed pattern (def.pelletSpread degrees wide) around that offset aim. With spreadDeg = 0 it is exact.
  */
-export function fireRays(def, aimDir) {
-  const d = normalize(aimDir);
+export function fireRays(def, aimDir, spreadDeg = 0, rng = Math.random) {
+  const d = spreadDeg > 0 ? coneDirection(normalize(aimDir), spreadDeg, rng) : normalize(aimDir);
   if (!(def.pellets > 1)) return [d];
   const spread = (def.pelletSpread ?? 3.2) * DEG;
   const ref = Math.abs(d[1]) < 0.99 ? [0, 1, 0] : [1, 0, 0];

@@ -112,14 +112,17 @@ const aimAt = (y = 1.0) => ({ origin: [0, y, 0], dir: [0, 0, -1] });
   ok(k('sniper') > k('assault_rifle') * 3 && k('smg') < k('assault_rifle'), 'weapons recoil differently');
   const a = new Recoil(), b = new Recoil(); a.kick(ar, 0); b.kick(ar, 1); ok(b.pitch < a.pitch, 'ADS reduces recoil');
 }
-// 8. No random spread: single bullets go exactly along the aim, whatever you are doing
-{ const { m } = mk(); ok(m.spreadDeg(grounded) === 0, 'rifle crosshair has no spread');
-  ok(m.spreadDeg({ ...grounded, speedRatio: 1, onGround: false }) === 0, 'moving / jumping does not add spread');
-  const { m: sh } = mk({ loadout: { primary: 'shotgun', secondary: 'pistol' } }); ok(sh.spreadDeg(grounded) > 0, 'shotgun shows its fixed pellet pattern width');
+// 8. A small random spread: well below the original values, widens when moving/jumping, tight when aiming
+{ const { m } = mk(); const hip = m.spreadDeg(grounded), orig = m.current.def.spread.hip;
+  ok(hip > 0 && hip < orig * 0.5, `hip spread is small (${hip.toFixed(2)} vs original ${orig})`);
+  ok(m.spreadDeg({ ...grounded, speedRatio: 1 }) > hip, 'moving widens spread'); ok(m.spreadDeg({ ...grounded, onGround: false }) > hip, 'jumping widens spread');
+  ok(m.spreadDeg({ ...grounded, crouching: true }) < hip, 'crouching tightens spread');
+  m.adsT = 1; ok(m.spreadDeg(grounded) < hip * 0.3, 'ADS is nearly pinpoint');
+  const { m: sh } = mk({ loadout: { primary: 'shotgun', secondary: 'pistol' } }); ok(sh.spreadDeg(grounded) >= 3.2, 'shotgun crosshair shows its pellet pattern width');
 }
 // 9. Identical aim -> identical shots (no dice), and recoil is a repeatable pattern
 { const fire = () => { const { m } = mk(); const rays = []; m.hooks.onShot = (e) => rays.push(e.rays.map((r) => r.dir ?? r)); let t = run(m, 0, 0.6, idleIntent, aimAt()); run(m, t, 0.8, { ...idleIntent, trigger: true }, aimAt()); return { rays, rp: m.recoil.pitch, ry: m.recoil.yaw }; };
-  const A = fire(), B = fire(); ok(A.rays.length > 3, 'fired several shots'); ok(JSON.stringify(A) === JSON.stringify(B), 'two identical bursts are identical (deterministic recoil and bullets)');
+  const A = fire(), B = fire(); ok(A.rays.length > 3, 'fired several shots'); ok(JSON.stringify(A) === JSON.stringify(B), 'two identical bursts with the same seed are identical');
 }
 // 10. Shotgun: 9 pellets aggregate into ONE hit, damage falls off with range
 { const near1 = new Dummy(0, -3); const { m, log } = mk({ targets: [near1], loadout: { primary: 'shotgun', secondary: 'pistol' } });

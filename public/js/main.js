@@ -11,6 +11,8 @@ import { Dummy } from './combat/Dummy.js';
 import { Health } from './combat/Health.js';
 import { HUD } from './ui/HUD.js';
 import { Sfx } from './audio/Sfx.js';
+import { loadSettings } from './settings/Settings.js';
+import { SettingsUI } from './settings/SettingsUI.js';
 import { buildLobby } from './world/Lobby.js';
 import { loadProfile, saveProfile, getToken, fetchServerProfile, pushPrefs } from './profile/Profile.js';
 import { LoadoutUI } from './ui/LoadoutUI.js';
@@ -25,7 +27,7 @@ import { RemotePlayers } from './net/RemotePlayers.js';
 
 const MAX_STEP = 1 / 120;   // physics substep (prevents tunneling at low FPS)
 const MAX_FRAME = 0.1;      // clamp huge frame gaps (tab switches)
-const BASE_FOV = 80;
+let BASE_FOV = 80;
 const RESPAWN_SECONDS = 3;
 
 const $ = (id) => document.getElementById(id);
@@ -41,6 +43,12 @@ try {
   const player = new PlayerController(arena.world);
   const hud = new HUD();
   const sfx = new Sfx();
+  // ---- player settings (sensitivity, keybinds, FOV, volume), saved in this browser ----
+  let settings = loadSettings();
+  const applySettings = (s) => {
+    settings = s; input.setBinds(s.binds); input.sensitivity = 0.0022 * s.sens;
+    BASE_FOV = s.fov; sfx.setVolume(s.volume);
+  };
   const fx = new Effects(gfx.scene);
   const vm = new ViewModel();
   gfx.onResize = (a) => vm.resize(a);
@@ -411,13 +419,14 @@ try {
   function lobbyFrame(now, dt) {
     if (input.locked && !loadoutOpen) {
       const m = input.consumeMouse();
-      player.rotate(-m.dx * input.sensitivity, -m.dy * input.sensitivity);
+      player.rotate(-m.dx * input.sensitivity, -m.dy * input.sensitivity * (settings.invertY ? -1 : 1));
       input.consumeWheel();
+      if (input.pressedThisFrame.has('KeyK')) { document.exitPointerLock?.(); settingsUI.open(); }   // K: settings
       const cmd = {
         forward: (input.isDown('KeyW') ? 1 : 0) - (input.isDown('KeyS') ? 1 : 0),
         right: (input.isDown('KeyD') ? 1 : 0) - (input.isDown('KeyA') ? 1 : 0),
         jump: input.isDown('Space'), sprint: input.isDown('KeyE'),
-        crouch: input.isDown('ControlLeft') || input.isDown('ControlRight') || input.isDown('KeyC'),
+        crouch: input.isDown('ControlLeft'),
         speedMult: 1,
       };
       let remaining = dt;
@@ -481,7 +490,10 @@ try {
   // ---------------------------------------------------------------- menu / pointer lock
   input.onLockChange = (locked) => document.body.classList.toggle('playing', locked);
   $('play').addEventListener('click', () => { sfx.init(); input.requestLock(); });
-  $('overlay').addEventListener('click', (e) => { if (e.target.id === 'overlay') { sfx.init(); input.requestLock(); } });
+  const settingsUI = new SettingsUI($('settings'), settings, applySettings);
+  applySettings(settings);
+  $('open-settings').addEventListener('click', (e) => { e.stopPropagation(); settingsUI.open(); });
+  $('overlay').addEventListener('click', (e) => { if (e.target.id === 'overlay' && !settingsUI.isOpen()) { sfx.init(); input.requestLock(); } });
 
   // ---------------------------------------------------------------- dev tools (until the M3 loadout UI)
   function cycleWeapon(slot, list, now) {
@@ -512,8 +524,8 @@ try {
       const m = input.consumeMouse();
       lookDX = m.dx; lookDY = m.dy;
       if (!dead) {
-        const sens = input.sensitivity * (def ? lerp(1, def.ads.sens, weapons.adsT) : 1);
-        const rem = weapons.recoil.compensate(-m.dy * sens, -m.dx * sens);
+        const sens = input.sensitivity * (def ? lerp(1, def.ads.sens * settings.adsSens, weapons.adsT) : 1);
+        const rem = weapons.recoil.compensate(-m.dy * sens * (settings.invertY ? -1 : 1), -m.dx * sens);
         player.rotate(rem.dYaw, rem.dPitch);
       }
 
@@ -537,7 +549,7 @@ try {
         right: idle ? 0 : (input.isDown('KeyD') ? 1 : 0) - (input.isDown('KeyA') ? 1 : 0),
         jump: !idle && input.isDown('Space'),
         sprint: !idle && input.isDown('KeyE') && !trigger && !adsHeld && weapons.adsT < 0.1,   // hold E to sprint
-        crouch: !idle && (input.isDown('ControlLeft') || input.isDown('ControlRight') || input.isDown('KeyC')),
+        crouch: !idle && (input.isDown('ControlLeft')),
         speedMult: def ? def.moveMult * lerp(1, def.ads.speedMult, weapons.adsT) : 1,
       };
       let remaining = dt;
@@ -585,7 +597,7 @@ try {
         if (intent.reload) netReload = true;
         netDir[0] = aim.dir[0]; netDir[1] = aim.dir[1]; netDir[2] = aim.dir[2];
         netTimer += dt;
-        if (netTimer >= 1 / 30) {
+        if (netTimer >= (trigger ? 1 / 90 : 1 / 30)) {
           netTimer = 0;
           net.send({ t: 'in', x: +player.pos[0].toFixed(3), y: +player.pos[1].toFixed(3), z: +player.pos[2].toFixed(3), yaw: +player.yaw.toFixed(4), pitch: +player.pitch.toFixed(4),
             cr: player.crouching ? 1 : 0, ey: +(gfx.camera.position.y - player.pos[1]).toFixed(3), air: player.onGround ? 0 : 1, dir: netDir.map((v) => +v.toFixed(4)), trig: trigger && !dead, ads: adsHeld, reload: netReload, slot: weapons.slot });

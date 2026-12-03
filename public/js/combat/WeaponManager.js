@@ -4,7 +4,7 @@
 
 import { WeaponState } from '../../../shared/weaponState.js';
 import { getWeapon, isPlayableUtility, DEFAULT_LOADOUT } from '../../../shared/weapons.js';
-import { fireRays, resolveShot, damageFor } from '../../../shared/combat.js';
+import { fireRays, spreadFor, resolveShot, damageFor } from '../../../shared/combat.js';
 import { Recoil } from './Recoil.js';
 
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -90,13 +90,12 @@ export class WeaponManager {
     return this.slot;
   }
 
-  /**
-   * Visual crosshair size only (degrees). Bullets have NO random spread: a single bullet goes exactly where the camera
-   * points. Only multi-pellet weapons (shotgun) show their fixed pellet pattern width.
-   */
-  spreadDeg() {
+  /** Current random cone (degrees): drives both the real shot and the crosshair size. Kept small on purpose. */
+  spreadDeg(ps = {}) {
     const ws = this.current;
-    return ws && ws.def.pellets > 1 ? (ws.def.pelletSpread ?? 3.2) : 0;
+    if (!ws) return 0;
+    const own = spreadFor(ws.def, { ads: this.adsT, bloom: this.bloom, speedRatio: ps.speedRatio || 0, onGround: ps.onGround !== false, crouching: !!ps.crouching });
+    return Math.max(own, ws.def.pellets > 1 ? (ws.def.pelletSpread ?? 3.2) : 0);   // shotgun crosshair shows its pellet pattern
   }
 
   /**
@@ -143,6 +142,7 @@ export class WeaponManager {
 
     // --- decay ---
     this.recoil.update(dt, ws.def);
+    this.bloom = Math.max(0, this.bloom - ws.def.spread.recover * dt);
   }
 
   _reloadStarted(ws) {
@@ -159,7 +159,7 @@ export class WeaponManager {
       this.hooks.onHeal?.(def);
       return;
     }
-    const dirs = fireRays(def, aim.dir);
+    const dirs = fireRays(def, aim.dir, spreadFor(def, { ads: this.adsT, bloom: this.bloom, speedRatio: ps.speedRatio || 0, onGround: ps.onGround !== false, crouching: !!ps.crouching }), this.rng);
     const rays = [];
     const perTarget = new Map();
     let anyHit = false;
@@ -197,8 +197,9 @@ export class WeaponManager {
 
     // Recoil & bloom for the *next* shot (this shot already used the current aim)
     this.recoil.kick(def, this.adsT);
+    this.bloom = Math.min(def.spread.max, this.bloom + def.spread.perShot);
 
-    this.hooks.onShot?.({ def, origin: aim.origin, rays, time: t, adsT: this.adsT, spread: this.spreadDeg() });
+    this.hooks.onShot?.({ def, origin: aim.origin, rays, time: t, adsT: this.adsT, spread: this.spreadDeg(ps) });
     for (const r of results) this.hooks.onHit?.(r);
   }
 

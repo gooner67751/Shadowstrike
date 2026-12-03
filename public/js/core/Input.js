@@ -16,11 +16,12 @@ export class Input {
     this.wheel = 0;
     this.locked = false;
     this.sensitivity = 0.0022; // radians per pixel
+    this.binds = {};           // default key code -> custom key code (see settings)
     this.onLockChange = null;  // (locked:boolean) => void
 
     document.addEventListener('keydown', (e) => {
       if (!this.locked) return;
-      if (BLOCKED_KEYS.has(e.code)) e.preventDefault();
+      if (BLOCKED_KEYS.has(e.code) || this._bound(e.code)) e.preventDefault();
       if (!e.repeat) this.pressedThisFrame.add(e.code);
       this.keys.add(e.code);
     });
@@ -67,8 +68,16 @@ export class Input {
     if (p && p.catch) p.catch(() => {});
   }
 
-  isDown(code) { return this.keys.has(code); }
-  wasPressed(code) { return this.pressedThisFrame.has(code); }
+  /** The game asks for keys by their default code ('KeyW'); this maps it to whatever the player rebound it to. */
+  setBinds(b) { this.binds = b || {}; this.keys.clear(); }
+  _bound(code) { return Object.values(this.binds).includes(code); }
+  _codes(code) {
+    if (this.binds[code]) return [this.binds[code]];
+    if (code === 'ControlLeft') return ['ControlLeft', 'ControlRight', 'KeyC'].filter((c) => c === 'ControlLeft' || !this._bound(c));   // crouch: Ctrl or C by default
+    return [code];
+  }
+  isDown(code) { return this._codes(code).some((c) => this.keys.has(c)); }
+  wasPressed(code) { return this._codes(code).some((c) => this.pressedThisFrame.has(c)); }
   mouseDown(button) { return this.mouseButtons.has(button); }
 
   /** Returns and clears accumulated mouse movement. */

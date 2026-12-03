@@ -113,3 +113,9 @@ Not built yet: Grappling Hook, Shockwave Grenade and the four grenades (they can
 - **Movement is validated by the server** (`shared/movement.js`): speed, walls (including a swept path check), flying/hovering, and crouch speed. Illegal moves are snapped back.
 - **Hitboxes** shrink when crouching on both server and client, so what you see is what can be hit. Dead players cannot be hit, and shots only count during a live round.
 - Ramps now have a solid back wall, so you can't walk under them.
+
+## Settings
+Press **K** in the lobby (or Esc, then SETTINGS) for mouse sensitivity, ADS sensitivity, invert Y, FOV, volume and keybinds. Saved in your browser.
+
+## Changing the website address (Render)
+A Render service's `*.onrender.com` name is fixed when the service is created. To get a new one: create a new Web Service from the same GitHub repo with the name you want (that name becomes the URL, a random suffix is added only if it is taken), then delete the old service so the old address stops working. Your own domain (custom domain) is the only way to pick any address you like.

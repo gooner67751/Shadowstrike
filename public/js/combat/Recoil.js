@@ -14,7 +14,7 @@ export class Recoil {
     const r = def.recoil;
     const k = 1 + (r.adsMult - 1) * adsT;
     this.pitch += r.pitch * k * DEG;
-    this.yaw += PATTERN[this.n % PATTERN.length] * r.yaw * k * DEG;     // fixed, learnable sideways pattern: no dice
+    // no sideways kick: the crosshair only climbs, so every bullet goes where you were aiming
     this.n++;
     this.delay = r.delay;
   }
