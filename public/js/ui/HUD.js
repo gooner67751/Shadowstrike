@@ -33,9 +33,10 @@ export class HUD {
   setWeapon(state) {
     const w = state.weapon;
     this._set('wname', this.el.wname, w ? w.name : '');
-    this._set('mode', this.el.mode, w ? (w.fire.mode === 'burst' ? `${w.fire.burstCount}-round burst` : MODE_LABEL[w.fire.mode]) : '');
-    this._set('mag', this.el.mag, w ? String(state.mag) : '--');
-    this._set('res', this.el.res, w ? (state.infinite ? '/ ∞' : `/ ${state.reserve}`) : '');
+    const util = !!w && (w.melee || w.heal || w.grenade || w.grapple);
+    this._set('mode', this.el.mode, util ? (w.melee ? 'Melee' : w.heal ? 'Use when hurt' : w.grenade ? 'Throw' : 'Grapple') : w ? (w.fire.mode === 'burst' ? `${w.fire.burstCount}-round burst` : MODE_LABEL[w.fire.mode]) : '');
+    this._set('mag', this.el.mag, w ? (w.melee || w.grapple ? '∞' : String(state.mag)) : '--');
+    this._set('res', this.el.res, util ? '' : w ? (state.infinite ? '/ ∞' : `/ ${state.reserve}`) : '');
     const cap = w ? w.mag : 1;
     this.el.ammo.classList.toggle('low', !!w && state.mag > 0 && state.mag <= Math.ceil(cap * 0.25));
     this.el.ammo.classList.toggle('empty', !!w && state.mag === 0);
@@ -43,8 +44,8 @@ export class HUD {
     const rl = state.reloadProgress >= 0;
     this.el.reload.classList.toggle('on', rl);
     if (rl) this.el.reloadBar.style.width = (state.reloadProgress * 100).toFixed(0) + '%';
-    const noAmmo = !!w && state.mag === 0 && state.reserve === 0 && !state.infinite;
-    const lowWarn = !!w && !rl && state.mag === 0;
+    const noAmmo = !!w && !util && state.mag === 0 && state.reserve === 0 && !state.infinite;
+    const lowWarn = !!w && !util && !rl && state.mag === 0;
     this.el.lowammo.textContent = noAmmo ? 'NO AMMO' : 'RELOAD';
     this.el.lowammo.classList.toggle('on', lowWarn);
     state.slots.forEach((s, i) => {

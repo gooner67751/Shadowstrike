@@ -57,7 +57,7 @@ arena-strike/
 |---|---|
 | M1 3D Foundation | Done (`npm run check` verifies the arena has no flickering overlapping surfaces) |
 | M2 Combat | Done (weapons, shooting, recoil, ADS, reload, switching, health, death; training dummies are temporary until M6) |
-| M3 Lobby/Loadouts | Done: 3D lobby, 3 portals, character, previews, stats board, loadout screen (4 slots, saved). Utilities are selectable but not usable in matches yet |
+| M3 Lobby/Loadouts | Done: 3D lobby, 3 portals, character, previews, stats board, loadout screen (4 slots, saved). Utilities are selectable; Knife and Med Kit are usable (M8), the rest are not yet |
 | M4 Deathmatch | Done (single-player stand-ins): round rules in `shared/modes/Deathmatch.js` (countdown, last-alive wins, timeout by eliminations, draws, spectate, auto next round), DM spawn points, timer / alive count / kill feed / Tab standings, stats + XP saved. Opponents are stationary stand-in dummies until real players arrive in M7 |
 | M5 Gun Game | Done (single-player stand-ins): ladder of all 10 weapons, kill = next weapon, death = one level down + 3 s respawn, last-weapon kill wins, auto restart. Rules in `shared/modes/GunGame.js` |
 | M6 Sandbox | Done: infinite ammo, free weapon swaps (P/O), live stats panel (DPS, peak DPS, TTK, accuracy, head/body damage, kills), reset (Y), dummies move on/off (G), damage numbers |
@@ -99,3 +99,17 @@ There are no passwords: each browser keeps a random secret token (`localStorage`
 Clearing your browser data = a new profile. Offline stand-in play only changes the local copy.
 **Hosting note:** on hosts with a temporary disk (e.g. Render's free plan) profiles reset whenever the server restarts;
 attach a persistent disk and point `PROFILE_FILE` at it to keep them.
+
+## Utilities (M8)
+
+Choose a primary utility at the loadout station, then press **3** in a match.
+- **Knife** - melee, 55 damage, ~2.4 m reach, 2 stabs kill, blocked by walls. Resolved by the server like any shot.
+- **Med Kit** - restores 60 HP over 4 s, one use per life, refuses to be used at full health.
+Not built yet: Grappling Hook, Shockwave Grenade and the four grenades (they can be selected but say "NOT USABLE YET").
+
+## Exact aim & anti-cheat
+
+- **No random spread.** A bullet goes exactly along the crosshair. The shotgun fires a fixed 9-pellet pattern (same every shot). Recoil is a fixed, learnable pattern (no dice), and the server fires from the camera's real height.
+- **Movement is validated by the server** (`shared/movement.js`): speed, walls (including a swept path check), flying/hovering, and crouch speed. Illegal moves are snapped back.
+- **Hitboxes** shrink when crouching on both server and client, so what you see is what can be hit. Dead players cannot be hit, and shots only count during a live round.
+- Ramps now have a solid back wall, so you can't walk under them.

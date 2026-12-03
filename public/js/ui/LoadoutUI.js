@@ -84,8 +84,8 @@ export class LoadoutUI {
       const none = `<div class="opt${lo[key] ? '' : ' sel'}" data-id=""><div class="opt-top"><b>None</b></div><p>Leave this slot empty.</p></div>`;
       html = none + UTILITIES.filter((u) => u.slot === slot).map((u) =>
         `<div class="opt${lo[key] === u.id ? ' sel' : ''}" data-id="${u.id}"><div class="opt-top"><b>${esc(u.name)}</b>` +
-        `<em class="soon">NOT USABLE YET</em></div><p>${esc(u.desc)}</p></div>`).join('');
-      this.els.note.textContent = 'Utilities can be chosen and saved now, but throwing and deploying them is not built yet.';
+        (u.implemented ? '' : `<em class="soon">NOT USABLE YET</em>`) + `</div><p>${esc(u.desc)}</p></div>`).join('');
+      this.els.note.textContent = 'Knife and Med Kit work in matches (press 3). The grenades and grappling hook can be chosen and saved, but are not built yet.';
     }
     this.els.options.innerHTML = html;
   }

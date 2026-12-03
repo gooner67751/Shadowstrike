@@ -70,6 +70,9 @@ export class Sfx {
     this._noise(t, p.tail[1], { type: 'lowpass', freq: p.tail[0], gain: p.tail[2], attack: 0.01 });
   }
 
+  slash() { if (!this.ctx) return; const t = this._t; this._noise(t, 0.14, { type: 'bandpass', freq: 2600, q: 1.2, gain: 0.35, attack: 0.01 }); this._tone(t, 900, 300, 0.1, 0.12, 'triangle'); }
+  heal() { if (!this.ctx) return; const t = this._t; this._tone(t, 520, 780, 0.18, 0.25, 'sine'); this._tone(t + 0.14, 780, 1040, 0.25, 0.22, 'sine'); }
+
   _click(at, freq = 1800, gain = 0.25, dur = 0.03) { this._noise(at, dur, { type: 'bandpass', freq, q: 3, gain, attack: 0.001 }); this._tone(at, freq * 0.5, freq * 0.25, dur, gain * 0.5, 'square'); }
 
   empty() { if (!this.ctx) return; this._click(this._t, 1400, 0.3, 0.04); }

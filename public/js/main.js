@@ -59,12 +59,16 @@ try {
       gfx.camera.localToWorld(muzzleWorld);
       if (def.ads.scope && adsT > 0.85) muzzleWorld.copy(gfx.camera.position).add(new THREE.Vector3(0, -0.15, 0));
       for (const { hit } of rays) {
-        fx.tracer(muzzleWorld, hit.point, def.pellets > 1 ? { width: 0.008, len: 4 } : {});
+        if (!def.melee) fx.tracer(muzzleWorld, hit.point, def.pellets > 1 ? { width: 0.008, len: 4 } : {});
         if (hit.type === 'world') fx.impactWorld(hit.point, hit.normal);
         else if (hit.type === 'target') fx.impactFlesh(hit.point, hit.normal);
       }
-      sfx.shoot(def.sound);
+      if (def.melee) sfx.slash(); else sfx.shoot(def.sound);
       vm.onFire(def, adsT);
+    },
+    onHeal: (def) => {
+      sfx.heal(); vm.onFire(def, 0);
+      if (!net) { healLeft = def.heal.total; healRate = def.heal.total / def.heal.time; }   // online, the server does the healing
     },
     onHit: ({ target, point, damage, head, killed }) => {
       if (net) return;      // online: hit markers / numbers come from the server's confirmation, not from the local prediction
@@ -84,6 +88,7 @@ try {
       if (!initial) sfx.switchWeapon();
     },
   };
+  let healLeft = 0, healRate = 0;      // Med Kit (offline modes): HP still to restore, per second
   const weapons = new WeaponManager({ world: arena.world, targets: dummies, owner: me, hooks });
   weapons.setLoadout(DEFAULT_LOADOUT, performance.now() / 1000);
 
@@ -152,7 +157,7 @@ try {
     const spawns = assignSpawns(ids, arena.dmSpawns);
     const sp = spawns.get(ME_ID);
     player.spawn(sp.x, sp.y, sp.z, sp.yaw);
-    dead = false; deathT = 0; health.reset(); hud.setDead(false);
+    dead = false; deathT = 0; healLeft = 0; health.reset(); hud.setDead(false);
     weapons.setLoadout(profile.loadout, now); weapons.recoil.reset();
     dmBots.forEach((b) => {
       const s = spawns.get(b.id);
@@ -221,7 +226,20 @@ try {
   let loadoutOpen = false, loadoutTargetYaw = 0;
   const loadoutUI = new LoadoutUI({ slots: $('lo-slots'), options: $('lo-options'), note: $('lo-note') }, profile,
     (lo) => { saveProfile(profile); lobby.setLoadout(lo); pushPrefs(profile); });
+  // ---- name change (in the loadout screen) ----
+  const nameBox = $('lo-name');
+  function commitName() {
+    const n = String(nameBox.value || '').replace(/[^\x20-\x7e]/g, '').replace(/[<>&"]/g, '').trim().slice(0, 16);
+    if (!n) { nameBox.value = profile.username; return; }      // empty / invalid: keep the old name
+    nameBox.value = n;
+    if (n === profile.username) return;
+    profile.username = n; saveProfile(profile); lobby.setUsername(n); $('name-card').textContent = n; pushPrefs(profile);
+  }
+  nameBox.addEventListener('change', commitName);
+  nameBox.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') nameBox.blur(); });
+
   function openLoadout() {
+    nameBox.value = profile.username;
     loadoutOpen = true; loadoutUI.open();
     const st = lobby.stations.loadout;
     loadoutTargetYaw = Math.atan2(-(st.x - player.pos[0]), -(st.z - player.pos[2])) - 0.3;   // pedestal sits left of the panel
@@ -230,6 +248,7 @@ try {
     document.exitPointerLock?.();
   }
   function closeLoadout(relock) {
+    commitName();
     loadoutOpen = false;
     document.body.classList.remove('loadout-open');
     if (relock) { sfx.init(); input.requestLock(); }
@@ -324,7 +343,7 @@ try {
     const t = () => last;
     n.on('spawn', (m) => {
       player.spawn(m.x, m.y, m.z, m.yaw);
-      dead = false; deathT = 0; health.reset(); hud.setDead(false);
+      dead = false; deathT = 0; healLeft = 0; health.reset(); hud.setDead(false);
       weapons.setLoadout(m.loadout, t()); weapons.recoil.reset();
     });
     n.on('spectate', () => { dead = true; deathAt = t(); deathT = 0; hud.setDead(true, 0, 'Joined mid-round - spectating until the next round'); });
@@ -336,8 +355,9 @@ try {
     n.on('hit', (m) => { hud.hitMarker(m.head, m.killed); fx.damageNumber(m.point, m.damage, { head: m.head, killed: m.killed }); sfx.hit(m.head, m.killed); });
     n.on('shot', (m) => {
       const o = new THREE.Vector3(...m.o); o.y -= 0.15;
-      for (const e of m.ends) { const end = new THREE.Vector3(...e); fx.tracer(o, end, m.ends.length > 1 ? { width: 0.008, len: 4 } : {}); }
-      try { sfx.shoot(getWeapon(m.w).sound); } catch { /* unknown weapon */ }
+      let melee = false; try { melee = !!getWeapon(m.w).melee; } catch { /* */ }
+      if (!melee) for (const e of m.ends) { const end = new THREE.Vector3(...e); fx.tracer(o, end, m.ends.length > 1 ? { width: 0.008, len: 4 } : {}); }
+      try { const wd = getWeapon(m.w); if (wd.melee) sfx.slash(); else sfx.shoot(wd.sound); } catch { /* unknown weapon */ }
     });
     n.on('correct', (m) => { player.pos[0] = m.x; player.pos[1] = m.y; player.pos[2] = m.z; player.vel[0] = player.vel[1] = player.vel[2] = 0; });
     n.on('profile', (m) => { Object.assign(profile.stats, m.stats); saveProfile(profile); });
@@ -364,7 +384,7 @@ try {
     loadoutOpen = false; document.body.classList.remove('loadout-open');
     gfx.scene = matchScene; matchScene.add(gfx.camera);
     player.world = arena.world;
-    dead = false; deathT = 0; health.reset(); hud.setDead(false);
+    dead = false; deathT = 0; healLeft = 0; health.reset(); hud.setDead(false);
     spawnPlayer();
     weapons.infiniteReserve = id === 'sandbox';
     weapons.setLoadout(profile.loadout, now);
@@ -437,7 +457,7 @@ try {
   }
 
   function die(now) {
-    dead = true; deathAt = now; deathT = 0;
+    dead = true; deathAt = now; deathT = 0; healLeft = 0;
     sfx.death();
     if (net) { netMode === 'gungame' ? hud.setDead(true, RESPAWN_SECONDS) : hud.setDead(true, 0, 'Spectating until the round ends'); }
     else if (gg) { profile.stats.deaths++; saveProfile(profile); gg.recordKill(null, ME_ID); hud.setDead(true, RESPAWN_SECONDS); }
@@ -446,7 +466,7 @@ try {
   }
 
   function respawn(now) {
-    dead = false; deathT = 0;
+    dead = false; deathT = 0; healLeft = 0;
     if (gg) { const s = arena.dmSpawns[Math.floor(Math.random() * arena.dmSpawns.length)]; player.spawn(s.x, s.y, s.z, s.yaw); weapons.setWeapon(1, gg.weaponFor(ME_ID), now); }
     else spawnPlayer();
     health.reset();
@@ -558,7 +578,7 @@ try {
       };
       const ps = {
         speedRatio: player.speed / PLAYER.walkSpeed, onGround: player.onGround,
-        crouching: player.crouching, sprinting: player.sprinting, dead,
+        crouching: player.crouching, sprinting: player.sprinting, dead, hurt: health.hp < health.max,
       };
       weapons.update(dt, now, intent, aim, ps);
       if (net) {
@@ -568,7 +588,7 @@ try {
         if (netTimer >= 1 / 30) {
           netTimer = 0;
           net.send({ t: 'in', x: +player.pos[0].toFixed(3), y: +player.pos[1].toFixed(3), z: +player.pos[2].toFixed(3), yaw: +player.yaw.toFixed(4), pitch: +player.pitch.toFixed(4),
-            cr: player.crouching ? 1 : 0, air: player.onGround ? 0 : 1, dir: netDir.map((v) => +v.toFixed(4)), trig: trigger && !dead, ads: adsHeld, reload: netReload, slot: weapons.slot });
+            cr: player.crouching ? 1 : 0, ey: +(gfx.camera.position.y - player.pos[1]).toFixed(3), air: player.onGround ? 0 : 1, dir: netDir.map((v) => +v.toFixed(4)), trig: trigger && !dead, ads: adsHeld, reload: netReload, slot: weapons.slot });
           netReload = false;
         }
       }
@@ -607,6 +627,12 @@ try {
       profile.stats.playtime += dt;
       if (dm) dmHud.setState(dm.getState(), ME_ID);
       dmHud.showBoard(input.isDown('Tab'));
+    }
+
+    // ---- Med Kit healing over time (offline modes) ----
+    if (healLeft > 0) {
+      if (dead || !health.alive) healLeft = 0;
+      else { const h = Math.min(healLeft, healRate * dt, health.max - health.hp); health.heal(h); healLeft -= h; if (health.hp >= health.max) healLeft = 0; }
     }
 
     // ---- world + effects ----

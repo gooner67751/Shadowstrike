@@ -1,7 +1,7 @@
 // `npm test` - headless tests of the shared combat core (weapons, state machine, damage, hit resolution).
 import { WEAPON_LIST, WEAPONS, PRIMARIES, SECONDARIES, getWeapon, ttkBody } from '../shared/weapons.js';
 import { WeaponState } from '../shared/weaponState.js';
-import { damageFor, falloffMult, rayAABB, coneDirection, fireRays, resolveShot } from '../shared/combat.js';
+import { playerHitboxes, damageFor, falloffMult, rayAABB, coneDirection, fireRays, resolveShot } from '../shared/combat.js';
 import { CollisionWorld } from '../public/js/world/Collision.js';
 
 let fail = 0, pass = 0;
@@ -107,7 +107,13 @@ ok(rayAABB([0, 0, 0], [0, 0, -1], [-1, -1, -6], [1, 1, -4], 3) === -1, 'rayAABB 
   ok(maxAng <= 5.0001, `spread never exceeds cone (max ${maxAng.toFixed(2)}deg)`);
   ok(near(sum / N, 5 * 2 / 3, 0.2), `spread uniform over disc (mean ${(sum / N).toFixed(2)}deg)`);
   ok(coneDirection(dir, 0)[2] === -1, 'zero spread is exact');
-  ok(fireRays(getWeapon('shotgun'), dir, 5).length === 9, 'shotgun fires 9 pellets');
+  ok(fireRays(getWeapon('shotgun'), dir).length === 9, 'shotgun fires 9 pellets');
+{ const r1 = fireRays(getWeapon('shotgun'), dir), r2 = fireRays(getWeapon('shotgun'), dir); ok(JSON.stringify(r1) === JSON.stringify(r2), 'pellet pattern is fixed');
+  const mx = Math.max(...r1.map((d) => Math.acos(-d[2]) * 180 / Math.PI)); ok(mx <= 3.2 + 1e-6 && mx > 2, `pellets stay inside the pattern cone (${mx.toFixed(2)}deg)`); }
+{ const st = playerHitboxes(0, 0, 0, false), cr = playerHitboxes(0, 0, 0, true);
+  ok(st[1].max[1] === 1.75 && cr[1].max[1] === 1.15, 'crouching shrinks the hitbox (1.75 -> 1.15)');
+  ok(rayAABB([0, 1.5, 5], [0, 0, -1], ...[cr[0].min, cr[0].max]) < 0 && rayAABB([0, 1.5, 5], [0, 0, -1], st[1].min, st[1].max) >= 0, 'a crouched player cannot be hit at standing head height'); }
+{ const d = [0.6, 0.2, -0.77]; const l = Math.hypot(...d); const r = fireRays(getWeapon('assault_rifle'), d); ok(r.length === 1 && Math.abs(r[0][0] - d[0] / l) < 1e-9 && Math.abs(r[0][2] - d[2] / l) < 1e-9, 'single bullet goes exactly along the aim'); }
 }
 // ---- hit resolution: walls, ramps, targets ---------------------------------
 {

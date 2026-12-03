@@ -6,8 +6,9 @@ import { Deathmatch, assignSpawns } from '../shared/modes/Deathmatch.js';
 import { ProfileStore, publicProfile } from './ProfileStore.js';
 import { GunGame } from '../shared/modes/GunGame.js';
 import { WeaponState } from '../shared/weaponState.js';
-import { getWeapon, validForSlot, DEFAULT_LOADOUT } from '../shared/weapons.js';
-import { fireRays, resolveShot, damageFor } from '../shared/combat.js';
+import { getWeapon, validForSlot, isPlayableUtility, DEFAULT_LOADOUT } from '../shared/weapons.js';
+import { fireRays, resolveShot, damageFor, playerHitboxes } from '../shared/combat.js';
+import { MoveValidator } from '../shared/movement.js';
 
 const lerp = (a, b, t) => a + (b - a) * t;
 const num = (v, lo, hi) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : null);
@@ -24,6 +25,8 @@ export function cleanLoadout(lo = {}) {
   return {
     primary: validForSlot('primary', lo.primary) ? lo.primary : DEFAULT_LOADOUT.primary,
     secondary: validForSlot('secondary', lo.secondary) ? lo.secondary : DEFAULT_LOADOUT.secondary,
+    utility1: validForSlot('utility1', lo.utility1) ? lo.utility1 : null,
+    utility2: validForSlot('utility2', lo.utility2) ? lo.utility2 : null,
   };
 }
 
@@ -32,18 +35,12 @@ class ServerPlayer {
     this.id = id; this.name = name; this.loadout = loadout; this.conn = conn;
     this.pos = [0, 0, 0]; this.yaw = 0; this.pitch = 0; this.crouch = false; this.onGround = true;
     this.hp = 100; this.alive = false; this.respawnAt = 0; this.key = null; this.playAcc = 0;
-    this.slots = { 1: null, 2: null }; this.slot = 1;
+    this.slots = { 1: null, 2: null, 3: null, 4: null }; this.slot = 1; this.heal = null;
     this.in = { trig: false, ads: false, dir: [0, 0, -1], want: 0, reload: false };
-    this.adsT = 0; this.bloom = 0; this.speedRatio = 0; this.budget = 6; this.lastInAt = 0;
+    this.adsT = 0; this.speedRatio = 0; this.lastInAt = 0; this.eye = EYE.stand; this.mv = null;
   }
   get position() { return { x: this.pos[0], y: this.pos[1], z: this.pos[2] }; }
-  getHitboxes() {
-    const [x, y, z] = this.pos;
-    return [
-      { zone: 'body', min: [x - 0.4, y, z - 0.22], max: [x + 0.4, y + 1.45, z + 0.22] },
-      { zone: 'head', min: [x - 0.15, y + 1.45, z - 0.15], max: [x + 0.15, y + 1.75, z + 0.15] },
-    ];
-  }
+  getHitboxes() { return playerHitboxes(this.pos[0], this.pos[1], this.pos[2], this.crouch); }
   takeDamage(amount) {
     if (!this.alive || amount <= 0) return { killed: false, dealt: 0, hp: this.hp };
     const dealt = Math.min(this.hp, amount);
@@ -100,9 +97,12 @@ export class GameRoom {
 
   _spawn(p, s) {
     p.pos = [s.x, s.y, s.z]; p.yaw = s.yaw; p.pitch = 0; p.crouch = false;
-    p.hp = 100; p.alive = true; p.budget = 6; p.adsT = 0; p.bloom = 0;
+    p.hp = 100; p.alive = true; p.adsT = 0;
+    p.mv ||= new MoveValidator(this.world); p.mv.reset(p.pos); p.lastInAt = this.time;
     const lo = this.gg ? { primary: this.dm.weaponFor(p.id), secondary: null } : p.loadout;
-    p.slots = { 1: new WeaponState(getWeapon(lo.primary)), 2: lo.secondary ? new WeaponState(getWeapon(lo.secondary)) : null };
+    const ws = (id) => (id && (id === lo.primary || id === lo.secondary || isPlayableUtility(id)) ? new WeaponState(getWeapon(id)) : null);
+    p.slots = { 1: ws(lo.primary), 2: ws(lo.secondary), 3: ws(lo.utility1), 4: ws(lo.utility2) };
+    p.heal = null;
     p.slot = 1; p.slots[1].equip(this.time);
     p.in.trig = false; p.in.reload = false; p.in.want = 0;
     p.send({ t: 'spawn', x: s.x, y: s.y, z: s.z, yaw: s.yaw, loadout: lo });
@@ -120,7 +120,10 @@ export class GameRoom {
     const x = num(m.x, -200, 200), y = num(m.y, -10, 60), z = num(m.z, -200, 200);
     const yaw = num(m.yaw, -1e3, 1e3), pitch = num(m.pitch, -2, 2);
     if (x == null || y == null || z == null || yaw == null || pitch == null) return;
-    p.yaw = yaw; p.pitch = pitch; p.crouch = !!m.cr; p.onGround = m.air ? false : true;
+    p.yaw = yaw; p.pitch = pitch; p.crouch = !!m.cr;
+    // the camera's real height above the feet (bob, crouch blend), clamped to what a standing / crouching player can have
+    const ey = num(m.ey, 0, 3); const lo = p.crouch ? 0.85 : 1.2, hi = p.crouch ? 1.2 : 1.7;
+    p.eye = Math.min(hi, Math.max(lo, ey ?? (p.crouch ? EYE.crouch : EYE.stand))); p.onGround = m.air ? false : true;
     // aim direction (already includes recoil on the client); must be a sane unit-ish vector
     if (Array.isArray(m.dir) && m.dir.length === 3 && m.dir.every((v) => Number.isFinite(v))) {
       const l = Math.hypot(...m.dir);
@@ -128,19 +131,19 @@ export class GameRoom {
     }
     p.in.trig = !!m.trig; p.in.ads = !!m.ads;
     if (m.reload) p.in.reload = true;
-    const w = num(m.slot, 0, 2); if (w) p.in.want = Math.round(w);
+    const w = num(m.slot, 0, 4); if (w) p.in.want = Math.round(w);
 
-    // movement is client-side (smooth to play) but speed-checked here
+    // movement is client-side (smooth to play) but fully validated here: speed, walls, flying (shared/movement.js)
     if (!p.alive || this.dm.phase !== 'live') { p.lastInAt = this.time; return; }
     const dt = Math.min(0.25, Math.max(0, this.time - p.lastInAt)); p.lastInAt = this.time;
-    p.budget = Math.min(6, p.budget + MAX_SPEED * dt);
-    const dist = Math.hypot(x - p.pos[0], z - p.pos[2]);
-    if (dist > p.budget || Math.abs(y - p.pos[1]) > 12 * Math.max(dt, 0.05) + 6) {
-      p.send({ t: 'correct', x: p.pos[0], y: p.pos[1], z: p.pos[2] });    // too fast: snap back
+    const prev = p.pos;
+    const res = p.mv.check([x, y, z], dt, p.crouch);
+    if (!res.ok) {
+      p.rejects = (p.rejects || 0) + 1;
+      p.send({ t: 'correct', x: prev[0], y: prev[1], z: prev[2] });     // not a legal move: snap back
       return;
     }
-    p.budget -= dist;
-    p.speedRatio = dt > 0 ? Math.min(1.5, dist / dt / 5.5) : p.speedRatio;
+    p.speedRatio = dt > 0 ? Math.min(1.5, Math.hypot(x - prev[0], z - prev[2]) / dt / 5.5) : p.speedRatio;
     p.pos = [x, y, z];
   }
 
@@ -150,7 +153,7 @@ export class GameRoom {
     this._flushWith(this.dm.update(dt));
     if (this.dm.phase === 'live') {
       for (const p of this.players.values()) {
-        if (p.alive) this._stepWeapons(p, dt);
+        if (p.alive) { this._stepHeal(p, dt); this._stepWeapons(p, dt); }
         else if (this.gg && this.time >= p.respawnAt) this._spawn(p, this._randomSpawn());   // Gun Game: back after a few seconds
       }
     }
@@ -168,6 +171,15 @@ export class GameRoom {
     }));
   }
 
+  /** Med Kit: restore HP over time (server-side, so it can't be faked). */
+  _stepHeal(p, dt) {
+    if (!p.heal) return;
+    const h = Math.min(p.heal.left, p.heal.rate * dt, 100 - p.hp);
+    p.hp += h; p.heal.left -= h;
+    if (p.hp >= 100 || p.heal.left <= 1e-6) p.heal = null;
+    if (this.tickNo % 3 === 0 || !p.heal) p.send({ t: 'hp', hp: Math.ceil(p.hp), heal: true });
+  }
+
   _stepWeapons(p, dt) {
     const now = this.time;
     if (p.in.want && p.in.want !== p.slot && p.slots[p.in.want]) {
@@ -183,22 +195,17 @@ export class GameRoom {
     if (pf.dry) ws.startReload(now);
     for (const t of pf.shots) { if (!p.alive || ws !== p.slots[p.slot]) break; this._fire(p, ws); }
     if (pf.shots.length && ws.mag === 0) ws.startReload(now);
-    p.bloom = Math.max(0, p.bloom - ws.def.spread.recover * dt);
-  }
-
-  _spread(p, def) {
-    const sp = def.spread, a = p.adsT;
-    let deg = lerp(sp.hip, sp.ads, a) + p.bloom * (1 - 0.6 * a);
-    deg += sp.move * Math.min(1.2, p.speedRatio) * (1 - 0.7 * a);
-    if (!p.onGround) deg += sp.air * (1 - 0.5 * a);
-    if (p.crouch) deg *= 0.7;
-    return deg;
   }
 
   _fire(p, ws) {
     const def = ws.def;
-    const origin = [p.pos[0], p.pos[1] + (p.crouch ? EYE.crouch : EYE.stand), p.pos[2]];
-    const dirs = fireRays(def, p.in.dir, this._spread(p, def), this.rng);
+    if (def.heal) {                                     // Med Kit
+      if (p.hp >= 100 || p.heal) { ws.mag = Math.min(def.mag, ws.mag + 1); return; }   // nothing to heal: keep the charge
+      p.heal = { left: def.heal.total, rate: def.heal.total / def.heal.time };
+      return;
+    }
+    const origin = [p.pos[0], p.pos[1] + p.eye, p.pos[2]];
+    const dirs = fireRays(def, p.in.dir);
     const targets = [...this.players.values()].filter((t) => t !== p && t.alive);
     const per = new Map(), ends = [];
     for (const d of dirs) {
@@ -212,7 +219,6 @@ export class GameRoom {
         a.point = hit.point;
       }
     }
-    p.bloom = Math.min(def.spread.max, p.bloom + def.spread.perShot);
     this._broadcast({ t: 'shot', id: p.id, o: origin.map((v) => +v.toFixed(2)), ends, w: def.id }, p);
 
     for (const [target, a] of per) {

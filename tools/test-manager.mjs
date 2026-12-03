@@ -110,20 +110,16 @@ const aimAt = (y = 1.0) => ({ origin: [0, y, 0], dir: [0, 0, -1] });
   // per-weapon recoil differs
   const k = (id) => { const rr = new Recoil(); rr.kick(getWeapon(id), 0, () => 0.5); return rr.pitch; };
   ok(k('sniper') > k('assault_rifle') * 3 && k('smg') < k('assault_rifle'), 'weapons recoil differently');
-  const a = new Recoil(), b = new Recoil(); a.kick(ar, 0, () => 0.5); b.kick(ar, 1, () => 0.5); ok(b.pitch < a.pitch, 'ADS reduces recoil');
+  const a = new Recoil(), b = new Recoil(); a.kick(ar, 0); b.kick(ar, 1); ok(b.pitch < a.pitch, 'ADS reduces recoil');
 }
-// 8. Spread modifiers
-{ const { m } = mk(); const hip = m.spreadDeg(grounded);
-  ok(hip > 0, 'hip spread > 0'); ok(m.spreadDeg({ ...grounded, speedRatio: 1 }) > hip, 'moving widens spread');
-  ok(m.spreadDeg({ ...grounded, onGround: false }) > hip, 'jumping widens spread'); ok(m.spreadDeg({ ...grounded, crouching: true }) < hip, 'crouching tightens spread');
-  m.adsT = 1; ok(m.spreadDeg(grounded) < hip * 0.2, 'ADS tightens spread a lot');
-  m.adsT = 0; m.bloom = 2; ok(m.spreadDeg(grounded) > hip, 'bloom widens spread');
-  const { m: sn } = mk({ loadout: { primary: 'sniper', secondary: 'pistol' } }); sn.adsT = 1; ok(sn.spreadDeg(grounded) < 0.05, 'scoped sniper is pinpoint'); sn.adsT = 0; ok(sn.spreadDeg(grounded) > 5, 'unscoped sniper is wild');
+// 8. No random spread: single bullets go exactly along the aim, whatever you are doing
+{ const { m } = mk(); ok(m.spreadDeg(grounded) === 0, 'rifle crosshair has no spread');
+  ok(m.spreadDeg({ ...grounded, speedRatio: 1, onGround: false }) === 0, 'moving / jumping does not add spread');
+  const { m: sh } = mk({ loadout: { primary: 'shotgun', secondary: 'pistol' } }); ok(sh.spreadDeg(grounded) > 0, 'shotgun shows its fixed pellet pattern width');
 }
-// 9. Bloom builds while firing and decays after
-{ const { m } = mk(); let t = run(m, 0, 0.6, idleIntent, aimAt());
-  t = run(m, t, 0.6, { ...idleIntent, trigger: true }, aimAt()); const b = m.bloom; ok(b > 0.5, `bloom grows while firing (${b.toFixed(2)})`);
-  run(m, t, 1.5, idleIntent, aimAt()); ok(m.bloom === 0, 'bloom decays when you stop');
+// 9. Identical aim -> identical shots (no dice), and recoil is a repeatable pattern
+{ const fire = () => { const { m } = mk(); const rays = []; m.hooks.onShot = (e) => rays.push(e.rays.map((r) => r.dir ?? r)); let t = run(m, 0, 0.6, idleIntent, aimAt()); run(m, t, 0.8, { ...idleIntent, trigger: true }, aimAt()); return { rays, rp: m.recoil.pitch, ry: m.recoil.yaw }; };
+  const A = fire(), B = fire(); ok(A.rays.length > 3, 'fired several shots'); ok(JSON.stringify(A) === JSON.stringify(B), 'two identical bursts are identical (deterministic recoil and bullets)');
 }
 // 10. Shotgun: 9 pellets aggregate into ONE hit, damage falls off with range
 { const near1 = new Dummy(0, -3); const { m, log } = mk({ targets: [near1], loadout: { primary: 'shotgun', secondary: 'pistol' } });

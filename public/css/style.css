@@ -202,3 +202,8 @@ body:not(.in-dm) #scoreboard { display: none !important; }
 #dm-banner.wait { position: fixed; inset: 0; top: 0; justify-content: center; background: radial-gradient(ellipse at center, rgba(20,12,36,.94), rgba(6,4,12,.98)); pointer-events: none; z-index: 5; }
 #dm-banner.wait b { font-size: 44px; letter-spacing: 8px; }
 #dm-banner.wait strong { font: 800 96px "Segoe UI", system-ui, sans-serif; color: var(--accent); margin: 14px 0 8px; letter-spacing: 6px; }
+
+.lo-name { display: flex; align-items: center; gap: 10px; font-size: 12px; letter-spacing: 3px; color: var(--muted); font-weight: 700; }
+.lo-name input { width: 190px; background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.2); border-radius: 6px; color: var(--text); font: 700 15px "Segoe UI", system-ui, sans-serif;
+  letter-spacing: 2px; padding: 8px 10px; outline: none; }
+.lo-name input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(160,107,255,.25); }

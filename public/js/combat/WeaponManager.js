@@ -3,7 +3,7 @@
 // `playerState`) and `hooks`, so it runs identically in tests and (from M7) on the server.
 
 import { WeaponState } from '../../../shared/weaponState.js';
-import { getWeapon, DEFAULT_LOADOUT } from '../../../shared/weapons.js';
+import { getWeapon, isPlayableUtility, DEFAULT_LOADOUT } from '../../../shared/weapons.js';
 import { fireRays, resolveShot, damageFor } from '../../../shared/combat.js';
 import { Recoil } from './Recoil.js';
 
@@ -46,10 +46,10 @@ export class WeaponManager {
     const mk = (id) => (id ? new WeaponState(getWeapon(id), { infiniteReserve: this.infiniteReserve }) : null);
     this.slots[1] = mk(loadout.primary);
     this.slots[2] = mk(loadout.secondary);
-    // Utilities (slots 3/4) can be chosen in the loadout screen, but their gameplay isn't built yet, so the
-    // slots stay empty in a match instead of pretending.
-    this.slots[3] = null;
-    this.slots[4] = null;
+    // Slot 3 holds the primary utility if it is playable (Knife, Med Kit). Grenades / grappling hook aren't built
+    // yet, so those slots stay empty in a match instead of pretending.
+    this.slots[3] = isPlayableUtility(loadout.utility1) ? mk(loadout.utility1) : null;
+    this.slots[4] = isPlayableUtility(loadout.utility2) ? mk(loadout.utility2) : null;
     this.slot = this.slots[1] ? 1 : 2;
     this.lastSlot = this.slot === 1 ? 2 : 1;
     this.bloom = 0; this.adsT = 0; this.recoil.reset();
@@ -90,17 +90,13 @@ export class WeaponManager {
     return this.slot;
   }
 
-  /** Current total spread cone (degrees). */
-  spreadDeg(ps = {}) {
+  /**
+   * Visual crosshair size only (degrees). Bullets have NO random spread: a single bullet goes exactly where the camera
+   * points. Only multi-pellet weapons (shotgun) show their fixed pellet pattern width.
+   */
+  spreadDeg() {
     const ws = this.current;
-    if (!ws) return 0;
-    const sp = ws.def.spread;
-    const ads = this.adsT;
-    let deg = lerp(sp.hip, sp.ads, ads) + this.bloom * (1 - 0.6 * ads);
-    deg += sp.move * Math.min(1.2, ps.speedRatio || 0) * (1 - 0.7 * ads);
-    if (ps.onGround === false) deg += sp.air * (1 - 0.5 * ads);
-    if (ps.crouching) deg *= 0.7;
-    return deg;
+    return ws && ws.def.pellets > 1 ? (ws.def.pelletSpread ?? 3.2) : 0;
   }
 
   /**
@@ -146,7 +142,6 @@ export class WeaponManager {
     if (pf.shots.length && ws.mag === 0 && ws.startReload(now)) this._reloadStarted(ws);
 
     // --- decay ---
-    this.bloom = Math.max(0, this.bloom - ws.def.spread.recover * dt);
     this.recoil.update(dt, ws.def);
   }
 
@@ -159,8 +154,12 @@ export class WeaponManager {
 
   _fire(ws, t, aim, ps) {
     const def = ws.def;
-    const spread = this.spreadDeg(ps);
-    const dirs = fireRays(def, aim.dir, spread, this.rng);
+    if (def.heal) {                                   // Med Kit: use it (only when hurt, otherwise keep the charge)
+      if (!ps.hurt) { ws.mag = Math.min(def.mag, ws.mag + 1); return; }
+      this.hooks.onHeal?.(def);
+      return;
+    }
+    const dirs = fireRays(def, aim.dir);
     const rays = [];
     const perTarget = new Map();
     let anyHit = false;
@@ -197,10 +196,9 @@ export class WeaponManager {
     }
 
     // Recoil & bloom for the *next* shot (this shot already used the current aim)
-    this.recoil.kick(def, this.adsT, this.rng);
-    this.bloom = Math.min(def.spread.max, this.bloom + def.spread.perShot);
+    this.recoil.kick(def, this.adsT);
 
-    this.hooks.onShot?.({ def, origin: aim.origin, rays, time: t, adsT: this.adsT, spread });
+    this.hooks.onShot?.({ def, origin: aim.origin, rays, time: t, adsT: this.adsT, spread: this.spreadDeg() });
     for (const r of results) this.hooks.onHit?.(r);
   }
 

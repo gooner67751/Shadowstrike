@@ -137,7 +137,7 @@ export class WeaponState {
       if (this.burstLeft > 0) {
         if (now < this.burstNext) break;
         out.shots.push(this.burstNext);
-        this.mag--;
+        if (!def.melee && !def.grapple) this.mag--;
         this.lastShotAt = this.burstNext;
         this.burstLeft--;
         this.burstNext += 60 / def.fire.burstRpm;
@@ -152,7 +152,7 @@ export class WeaponState {
       // Keep cadence exact while the trigger is held; otherwise start now.
       const t = (this.nextFire > 0 && now - this.nextFire < interval && trigger) ? this.nextFire : now;
       out.shots.push(t);
-      this.mag--;
+      if (!def.melee && !def.grapple) this.mag--;
       this.lastShotAt = t;
       this.nextFire = t + interval;
       if (def.fire.mode === 'burst' && this.mag > 0) {

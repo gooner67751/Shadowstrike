@@ -76,7 +76,7 @@ def({
   id: 'shotgun', name: 'Shotgun', cls: 'Pump Shotgun', slot: SLOT.PRIMARY,
   desc: 'Devastating up close. Nine pellets per shot.',
   fire: { mode: 'semi', rpm: 75 },
-  damage: 12, pellets: 9, headMult: 1.3,
+  damage: 12, pellets: 9, pelletSpread: 3.2, headMult: 1.3,
   range: { falloffStart: 6, falloffEnd: 20, minMult: 0.15, max: 80 },
   mag: 6, reserve: 30,
   reload: { type: 'shell', time: 0, startTime: 0.45, shellTime: 0.55, endTime: 0.3 }, equipTime: 0.6,
@@ -253,6 +253,99 @@ def({
   },
 });
 
+// ============================ PLAYABLE UTILITIES (slot 3) ============================
+// The Knife and the Med Kit are built like weapons (so the whole combat pipeline - viewmodel, server-side hit
+// detection, HUD - handles them) but live in their own registry so they never show up as primaries/secondaries.
+const UTIL_REGISTRY = new Map();
+function defUtil(w) {
+  const d = { pellets: 1, reload: { type: 'mag', time: 1, emptyTime: null, startTime: 0, shellTime: 0, endTime: 0.25 }, ...w };
+  d.range = { max: 300, ...w.range };
+  d.fire = { burstCount: 1, burstRpm: 0, ...w.fire };
+  UTIL_REGISTRY.set(d.id, d);
+  return d;
+}
+const NO_SPREAD = { hip: 0, ads: 0, perShot: 0, max: 0, recover: 1, move: 0, air: 0 };
+
+defUtil({
+  id: 'knife', name: 'Knife', cls: 'Melee', slot: SLOT.UTILITY_1, melee: true,
+  desc: 'Fast, silent melee. Two stabs kill.',
+  fire: { mode: 'semi', rpm: 130 }, damage: 55, headMult: 1,
+  range: { falloffStart: 50, falloffEnd: 100, minMult: 1, max: 2.4 },
+  mag: 1, reserve: 0, equipTime: 0.3,
+  spread: NO_SPREAD, recoil: { pitch: 0.3, pitchRand: 0, yaw: 0, recover: 12, delay: 0.05, adsMult: 1 },
+  ads: { fov: 80, time: 0.1, speedMult: 1, sens: 1, scope: false },
+  moveMult: 1.08, sound: 'knife',
+  model: {
+    hip: [0.16, -0.17, -0.3], ads: [0.16, -0.17, -0.3], muzzle: [0, 0, -0.28],
+    parts: [
+      B(0.012, 0.04, 0.21, 0, 0.0, -0.17, 0xc9d1de), B(0.006, 0.012, 0.2, 0, 0.022, -0.17, 0x8f9aab),
+      B(0.03, 0.03, 0.02, 0, 0, -0.05, 0x9b5de5), B(0.026, 0.034, 0.12, 0, -0.005, 0.02, 0x23272f),
+    ],
+  },
+});
+
+defUtil({
+  id: 'med_kit', name: 'Med Kit', cls: 'Medical', slot: SLOT.UTILITY_1, heal: { total: 60, time: 4 },
+  desc: 'Patch yourself up: restores 60 HP over 4 seconds. One per life.',
+  fire: { mode: 'semi', rpm: 120 }, damage: 0, headMult: 1,
+  range: { falloffStart: 50, falloffEnd: 100, minMult: 1, max: 1 },
+  mag: 1, reserve: 0, equipTime: 0.5,
+  spread: NO_SPREAD, recoil: { pitch: 0.2, pitchRand: 0, yaw: 0, recover: 12, delay: 0.05, adsMult: 1 },
+  ads: { fov: 80, time: 0.1, speedMult: 1, sens: 1, scope: false },
+  moveMult: 0.95, sound: 'knife',
+  model: {
+    hip: [0.14, -0.16, -0.3], ads: [0.14, -0.16, -0.3], muzzle: [0, 0, -0.1],
+    parts: [
+      B(0.1, 0.07, 0.15, 0, 0, -0.1, 0xe9edf5), B(0.1, 0.012, 0.06, 0, 0.04, -0.1, 0xb7c0d0),
+      B(0.05, 0.072, 0.018, 0, 0, -0.178, 0xe03a3a), B(0.018, 0.072, 0.05, 0, 0, -0.178, 0xe03a3a),
+    ],
+  },
+});
+
+defUtil({
+  id: 'grappling_hook', name: 'Grappling Hook', cls: 'Gadget', slot: SLOT.UTILITY_1, grapple: { range: 45, speed: 24, maxTime: 1.6 },
+  desc: 'Fire a hook at a surface and reel yourself in. 3.5 s cooldown.',
+  fire: { mode: 'semi', rpm: 17 }, damage: 0, headMult: 1,
+  range: { falloffStart: 50, falloffEnd: 100, minMult: 1, max: 45 },
+  mag: 1, reserve: 0, equipTime: 0.4,
+  spread: NO_SPREAD, recoil: { pitch: 0.6, pitchRand: 0, yaw: 0, recover: 12, delay: 0.05, adsMult: 1 },
+  ads: { fov: 80, time: 0.1, speedMult: 1, sens: 1, scope: false },
+  moveMult: 1.0, sound: 'knife',
+  model: {
+    hip: [0.14, -0.14, -0.28], ads: [0.14, -0.14, -0.28], muzzle: [0, 0.01, -0.22],
+    parts: [
+      B(0.05, 0.06, 0.18, 0, 0, -0.08, 0x363c48), C(0.014, 0.12, 0, 0.01, -0.2, 0x14161b), B(0.03, 0.07, 0.04, 0, -0.06, 0.0, 0x23272f),
+      B(0.052, 0.012, 0.1, 0, 0.036, -0.08, 0x4cc9f0), C(0.02, 0.04, 0, 0.01, -0.27, 0xc9d1de),
+    ],
+  },
+});
+
+// Grenades: thrown with the left mouse button. kind -> shared/projectiles.js
+const grenadeDef = (id, name, slot, kind, desc, color) => defUtil({
+  id, name, cls: 'Grenade', slot, grenade: { kind }, desc,
+  fire: { mode: 'semi', rpm: 60 }, damage: 0, headMult: 1,
+  range: { falloffStart: 50, falloffEnd: 100, minMult: 1, max: 1 },
+  mag: 1, reserve: 0, equipTime: 0.45,
+  spread: NO_SPREAD, recoil: { pitch: 0.4, pitchRand: 0, yaw: 0, recover: 12, delay: 0.05, adsMult: 1 },
+  ads: { fov: 80, time: 0.1, speedMult: 1, sens: 1, scope: false },
+  moveMult: 1.0, sound: 'knife',
+  model: {
+    hip: [0.15, -0.15, -0.3], ads: [0.15, -0.15, -0.3], muzzle: [0, 0.03, -0.12],
+    parts: [C(0.032, 0.09, 0, 0, -0.12, color), C(0.024, 0.03, 0, 0.055, -0.12, 0x23272f), B(0.006, 0.012, 0.05, 0.02, 0.07, -0.12, 0xc9d1de), B(0.045, 0.012, 0.012, 0, 0, -0.12, 0x14161b)],
+  },
+});
+grenadeDef('shockwave_grenade', 'Shockwave Grenade', SLOT.UTILITY_1, 'shockwave', 'Detonates in a pulse that knocks players back. One per life.', 0x4cc9f0);
+grenadeDef('frag_grenade', 'Frag Grenade', SLOT.UTILITY_2, 'frag', 'Explodes after 2.4 s. Up to 120 damage, falls off with distance. One per life.', 0x5a7d3a);
+grenadeDef('smoke_grenade', 'Smoke Grenade', SLOT.UTILITY_2, 'smoke', 'Creates a thick cloud for 9 seconds that hides what is behind it. One per life.', 0x9aa3b2);
+grenadeDef('flash_grenade', 'Flash Grenade', SLOT.UTILITY_2, 'flash', 'Blinds anyone looking at it (up to 3.5 s), including you. One per life.', 0xf2f2f2);
+grenadeDef('incendiary_grenade', 'Incendiary Grenade', SLOT.UTILITY_2, 'incendiary', 'Bursts into flames on impact: 28 damage per second to anyone standing in it for 6 s. One per life.', 0xff7a1a);
+
+/** Utilities that can actually be used in a match. */
+// Grapple + grenade definitions exist (and shared/projectiles.js simulates grenades) but are not wired into the game yet,
+// so they are NOT listed here: the loadout screen keeps saying "NOT USABLE YET" for them.
+export const PLAYABLE_UTILITIES = new Set(['knife', 'med_kit']);
+export const isPlayableUtility = (id) => PLAYABLE_UTILITIES.has(id);
+
 // ============================ API ============================
 
 export const WEAPONS = Object.fromEntries(REGISTRY);
@@ -261,7 +354,7 @@ export const PRIMARIES = WEAPON_LIST.filter((w) => w.slot === SLOT.PRIMARY);
 export const SECONDARIES = WEAPON_LIST.filter((w) => w.slot === SLOT.SECONDARY);
 
 export function getWeapon(id) {
-  const w = REGISTRY.get(id);
+  const w = REGISTRY.get(id) || UTIL_REGISTRY.get(id);
   if (!w) throw new Error(`Unknown weapon: ${id}`);
   return w;
 }
@@ -282,6 +375,7 @@ export function ttkBody(w, hp = 100) {
 // ============================ Utilities (slots 3 and 4) ============================
 // Selectable in the loadout screen and saved with the profile. `implemented: false` means the gameplay
 // (throwing, deploying, ...) is not built yet, so the UI says so instead of pretending.
+// Playable so far: Knife, Med Kit (slot 3).
 
 export const UTILITIES = [
   // Slot 3: primary utilities
@@ -294,7 +388,7 @@ export const UTILITIES = [
   { id: 'smoke_grenade', name: 'Smoke Grenade', slot: SLOT.UTILITY_2, desc: 'Blocks line of sight for a few seconds.' },
   { id: 'flash_grenade', name: 'Flash Grenade', slot: SLOT.UTILITY_2, desc: 'Blinds players who are looking at it.' },
   { id: 'incendiary_grenade', name: 'Incendiary Grenade', slot: SLOT.UTILITY_2, desc: 'Sets the ground ablaze, burning anyone who stands in it.' },
-].map((u) => Object.freeze({ ...u, implemented: false }));
+].map((u) => Object.freeze({ ...u, implemented: PLAYABLE_UTILITIES.has(u.id) }));
 
 export function getUtility(id) { return UTILITIES.find((u) => u.id === id) || null; }
 

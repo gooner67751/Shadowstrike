@@ -34,6 +34,15 @@ export function rayAABB(o, d, min, max, maxT = Infinity) {
   return tmin;
 }
 
+/** Hit zones of a player standing at feet position (x,y,z). Crouching shrinks the box so what you see is what you hit. */
+export function playerHitboxes(x, y, z, crouch = false) {
+  const bodyTop = crouch ? 0.85 : 1.45, headTop = crouch ? 1.15 : 1.75;
+  return [
+    { zone: 'body', min: [x - 0.4, y, z - 0.22], max: [x + 0.4, y + bodyTop, z + 0.22] },
+    { zone: 'head', min: [x - 0.15, y + bodyTop, z - 0.15], max: [x + 0.15, y + headTop, z + 0.15] },
+  ];
+}
+
 export function normalize(v) {
   const l = Math.hypot(v[0], v[1], v[2]) || 1;
   return [v[0] / l, v[1] / l, v[2] / l];
@@ -53,11 +62,33 @@ export function coneDirection(dir, deg, rng = Math.random) {
   return normalize([dir[0] * c + u[0] * cu + v[0] * cv, dir[1] * c + u[1] * cu + v[1] * cv, dir[2] * c + u[2] * cu + v[2] * cv]);
 }
 
-/** Directions for every pellet of one shot. */
-export function fireRays(def, aimDir, spreadDeg, rng = Math.random) {
-  const rays = [];
-  for (let i = 0; i < def.pellets; i++) rays.push(coneDirection(aimDir, spreadDeg, rng));
-  return rays;
+/** Fixed pellet layout (golden-angle sunflower), unit disc coordinates. Same every shot, on client and server. */
+const GOLDEN = Math.PI * (3 - Math.sqrt(5));
+export function pelletOffsets(n) {
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const r = n === 1 ? 0 : Math.sqrt((i + 0.5) / n), a = i * GOLDEN;
+    out.push([Math.cos(a) * r, Math.sin(a) * r]);
+  }
+  return out;
+}
+
+/**
+ * Directions for every bullet of one shot. NO randomness: a single bullet goes exactly along `aimDir` (the crosshair);
+ * a multi-pellet weapon fires a fixed pattern around it (def.pelletSpread degrees wide), so the same aim always gives
+ * the same result.
+ */
+export function fireRays(def, aimDir) {
+  const d = normalize(aimDir);
+  if (!(def.pellets > 1)) return [d];
+  const spread = (def.pelletSpread ?? 3.2) * DEG;
+  const ref = Math.abs(d[1]) < 0.99 ? [0, 1, 0] : [1, 0, 0];
+  const u = normalize([d[1] * ref[2] - d[2] * ref[1], d[2] * ref[0] - d[0] * ref[2], d[0] * ref[1] - d[1] * ref[0]]);
+  const v = [d[1] * u[2] - d[2] * u[1], d[2] * u[0] - d[0] * u[2], d[0] * u[1] - d[1] * u[0]];
+  return pelletOffsets(def.pellets).map(([x, y]) => {
+    const ang = Math.hypot(x, y) * spread, k = ang === 0 ? 0 : Math.sin(ang) / Math.hypot(x, y), c = Math.cos(ang);
+    return normalize([d[0] * c + (u[0] * x + v[0] * y) * k, d[1] * c + (u[1] * x + v[1] * y) * k, d[2] * c + (u[2] * x + v[2] * y) * k]);
+  });
 }
 
 /**

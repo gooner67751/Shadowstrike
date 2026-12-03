@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { Health } from './Health.js';
+import { playerHitboxes } from '../../../shared/combat.js';
 
 // Training dummy: a damageable target with a head hitbox and a body hitbox.
 // M2 uses it to verify weapons; M6 (Sandbox) builds the shooting range on top of it.
@@ -26,6 +27,7 @@ export class Dummy {
     this.health = new Health(100);
     this.deadAt = -Infinity;
     this.respawnDelay = 2.5;
+    this.crouch = false;
     this.fall = 0;            // 0 standing .. 1 fallen
     this.flash = 0;
     this.phase = Math.random() * Math.PI * 2;
@@ -64,10 +66,14 @@ export class Dummy {
   /** Hitboxes in world space. Body: legs+torso+arms. Head: sphere's bounding cube. */
   getHitboxes() {
     const p = this.group.position;
-    return [
-      { zone: 'body', min: [p.x - 0.4, p.y, p.z - 0.22], max: [p.x + 0.4, p.y + 1.45, p.z + 0.22] },
-      { zone: 'head', min: [p.x - 0.15, p.y + 1.45, p.z - 0.15], max: [p.x + 0.15, p.y + 1.75, p.z + 0.15] },
-    ];
+    return playerHitboxes(p.x, p.y, p.z, this.crouch);
+  }
+
+  /** Remote players crouch: shrink the model to match the (smaller) hitbox. */
+  setCrouch(c) {
+    this.crouch = !!c;
+    this.rig.scale.y = c ? 1.15 / 1.75 : 1;
+    this.sprite.position.y = c ? 1.5 : 2.1;
   }
 
   takeDamage(amount, info = {}) {

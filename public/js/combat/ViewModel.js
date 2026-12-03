@@ -72,6 +72,8 @@ export class ViewModel {
   equip(duration) { this.equipT = 0; this.equipDur = Math.max(0.1, duration); }
 
   onFire(def, adsT) {
+    if (def.melee) { this.kickZ -= 0.07; this.kickRot -= 0.7; this.kickYaw += 0.3; return; }      // stab
+    if (def.heal) { this.kickZ += 0.05; this.kickRot += 0.5; return; }
     const p = def.recoil.pitch;
     const k = 1 - 0.45 * adsT;
     this.kickZ += (0.018 + p * 0.012) * k;

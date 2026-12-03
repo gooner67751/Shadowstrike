@@ -4,16 +4,18 @@
 // Pure math (no Three.js).
 
 const DEG = Math.PI / 180;
+const PATTERN = [0.5, -0.3, 0.8, -0.6, 0.2, -0.9, 0.6, -0.1];   // x def.recoil.yaw, repeats
 
 export class Recoil {
-  constructor() { this.pitch = 0; this.yaw = 0; this.delay = 0; }
+  constructor() { this.pitch = 0; this.yaw = 0; this.delay = 0; this.n = 0; }
 
   /** Apply one shot of kick. pitch > 0 = view goes UP; yaw > 0 = view turns LEFT. */
-  kick(def, adsT, rng = Math.random) {
+  kick(def, adsT) {
     const r = def.recoil;
     const k = 1 + (r.adsMult - 1) * adsT;
-    this.pitch += r.pitch * k * (1 + (rng() - 0.5) * 2 * r.pitchRand) * DEG;
-    this.yaw += (rng() - 0.5) * 2 * r.yaw * k * DEG;
+    this.pitch += r.pitch * k * DEG;
+    this.yaw += PATTERN[this.n % PATTERN.length] * r.yaw * k * DEG;     // fixed, learnable sideways pattern: no dice
+    this.n++;
     this.delay = r.delay;
   }
 
@@ -40,9 +42,10 @@ export class Recoil {
     const k = 1 - Math.exp(-def.recoil.recover * dt);
     this.pitch -= this.pitch * k;
     this.yaw -= this.yaw * k;
+    if (this.pitch === 0 && this.yaw === 0) this.n = 0;      // pattern restarts once the gun has settled
     if (Math.abs(this.pitch) < 1e-5) this.pitch = 0;
     if (Math.abs(this.yaw) < 1e-5) this.yaw = 0;
   }
 
-  reset() { this.pitch = 0; this.yaw = 0; this.delay = 0; }
+  reset() { this.pitch = 0; this.yaw = 0; this.delay = 0; this.n = 0; }
 }

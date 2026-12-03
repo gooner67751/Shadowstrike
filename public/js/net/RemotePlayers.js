@@ -25,6 +25,7 @@ export class RemotePlayers {
         d.group.position.set(s.x, s.y, s.z);
       }
       r.tx = s.x; r.ty = s.y; r.tz = s.z; r.tyaw = s.yaw;
+      if (!!s.cr !== r.d.crouch) r.d.setCrouch(!!s.cr);
       if (r.hp !== s.hp || r.d.alive !== s.alive) { r.hp = s.hp; r.d.setHealth(s.hp, s.alive); }
     }
     for (const [id, r] of this.map) if (!seen.has(id)) this.remove(id);

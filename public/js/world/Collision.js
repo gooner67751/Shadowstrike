@@ -15,7 +15,7 @@ export class CollisionWorld {
   /**
    * Walkable ramp (a smooth sloped surface, no steps).
    * lowX/lowZ = center of the LOW end. dir = '+x' | '-x' | '+z' | '-z' (direction it rises).
-   * Also adds hidden side skirts so players can't walk underneath the slope.
+   * Also adds hidden side skirts and a back wall so players can't walk underneath the slope.
    */
   addRamp(lowX, lowZ, dir, length, width, y0, rise) {
     const axis = dir[1] === 'x' ? 0 : 2;
@@ -41,6 +41,11 @@ export class CollisionWorld {
         else this.addBox([c0, y0, aa0], [c1, top, aa1], 'ramp-skirt');
       }
     }
+    // Back wall: seals the open space under the HIGH end so nobody can walk in from behind and end up inside the ramp
+    // (or camp under it). Invisible collision only; it sits just behind the high end, flush with the top of the slope.
+    const backA0 = sign > 0 ? aMax : aMin - 0.6, backA1 = sign > 0 ? aMax + 0.6 : aMin;
+    if (axis === 0) this.addBox([backA0, y0, cMin - 0.5], [backA1, y0 + rise, cMax + 0.5], 'ramp-skirt');
+    else this.addBox([cMin - 0.5, y0, backA0], [cMax + 0.5, y0 + rise, backA1], 'ramp-skirt');
     return r;
   }
 

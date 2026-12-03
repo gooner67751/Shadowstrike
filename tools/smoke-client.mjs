@@ -328,5 +328,37 @@ A.enterMatch('deathmatch'); ok(!document.body.classList.contains('in-sandbox') &
   run(8); ok(A.getMode() === 'lobby' && /MATCH OVER/.test(els.prompt.textContent), 'offline: match over returns to the lobby');
 }
 
+
+// ---------------------------------------------------------------- name change
+{
+  A.enterLobby();
+  const nb = els['lo-name'];
+  nb.value = '  <b>Ghost\u0000Rider</b>_longlonglong '; nb._l.change[0]({});
+  ok(!/[<>&\u0000]/.test(A.profile.username) && A.profile.username.length === 16 && A.profile.username.startsWith('bGhostRider'), 'name is cleaned (no markup, max 16)');
+  nb.value = 'Ghost'; nb._l.change[0]({}); ok(A.profile.username === 'Ghost' && els['name-card'].textContent === 'Ghost', 'name changes and the name card updates');
+  nb.value = '   '; nb._l.change[0]({}); ok(A.profile.username === 'Ghost' && nb.value === 'Ghost', 'blank name keeps the old one');
+}
+
+// ---------------------------------------------------------------- Knife + Med Kit in a real match (sandbox)
+{
+  A.profile.loadout.utility1 = 'knife'; A.enterLobby(); A.enterMatch('sandbox'); run(0.5);
+  ok(W.slots[3]?.def.id === 'knife' && els['slots'] !== undefined, 'knife is in slot 3 in a match');
+  tap('Digit3'); run(0.6); ok(W.slot === 3 && els.wname.textContent === 'Knife' && els['ammo-mag'].textContent === '\u221e', 'key 3 equips the knife; HUD shows Knife / infinity');
+  const kd = A.dummies[0]; kd.reset(); P.spawn(0, 0.1, 49.9, 0); kd.group.position.set(0, 0.1, 48); run(0.3);
+  const hp0 = kd.health.hp; mouse(0, true); run(0.1); mouse(0, false); run(0.8);
+  ok(kd.health.hp === hp0 - 55, `stab deals 55 damage up close (${hp0} -> ${kd.health.hp})`);
+  mouse(0, true); run(0.1); mouse(0, false); run(0.5); ok(!kd.alive, 'second stab kills the dummy');
+  P.spawn(0, 0.1, 57, 0); const kd2 = A.dummies[1]; kd2.reset(); kd2.group.position.set(0, 0.1, 53); run(0.3);
+  const hp1 = kd2.health.hp; mouse(0, true); run(0.1); mouse(0, false); run(0.6); ok(kd2.health.hp === hp1, 'knife cannot reach a target 4 m away');
+  // med kit
+  A.profile.loadout.utility1 = 'med_kit'; A.enterLobby(); A.enterMatch('sandbox'); run(0.5);
+  tap('Digit3'); run(0.8); ok(W.current.def.id === 'med_kit' && /Use when hurt/.test(els.firemode.textContent), 'med kit equipped');
+  mouse(0, true); run(0.1); mouse(0, false); run(0.8); ok(W.current.mag === 1, 'at full health the med kit is not wasted');
+  tap('KeyH'); tap('KeyH'); tap('KeyH'); run(0.3); const low = A.health.hp; ok(low === 25, 'hurt to 25 HP');
+  mouse(0, true); run(0.1); mouse(0, false); run(0.3); ok(W.current.mag === 0, 'med kit used');
+  run(1); const mid = A.health.hp; ok(mid > low && mid < 60, `healing is gradual (${low} -> ${mid})`);
+  run(4); ok(A.health.hp === 85, `heals 60 HP in total (hp ${A.health.hp})`);
+  A.profile.loadout.utility1 = 'knife';
+}
 ok(errors.length === 0, 'no console errors during the whole session (' + errors.slice(0, 2).join(' | ') + ')');
 console.log(`${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
