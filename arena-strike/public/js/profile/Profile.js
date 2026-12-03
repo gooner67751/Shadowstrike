@@ -1,7 +1,8 @@
 import { DEFAULT_LOADOUT, validForSlot } from '../../../shared/weapons.js';
 
-// Player profile: username, loadout, lifetime stats. Stored in this browser (localStorage) for now;
-// M7 moves it to the server so it follows the account.
+// Player profile: username, loadout, lifetime stats. A copy lives in this browser (localStorage) so the game works
+// offline; when the server is reachable it keeps the real copy (see syncProfile / pushPrefs) and is the only thing
+// that can change your stats. Identity = a random secret token kept in this browser (no passwords).
 const KEY = 'arena-strike.profile.v1';
 export const DEFAULT_STATS = { kills: 0, deaths: 0, wins: 0, losses: 0, damage: 0, playtime: 0, xp: 0 };
 
@@ -28,6 +29,38 @@ export function loadProfile() {
   };
   saveProfile(profile);
   return profile;
+}
+
+const TOKEN_KEY = 'arena-strike.token.v1';
+let memToken = null;
+export function getToken() {
+  try { const t = localStorage.getItem(TOKEN_KEY); if (t && /^[A-Za-z0-9_-]{16,128}$/.test(t)) return t; } catch { /* blocked */ }
+  if (!memToken) {
+    const b = new Uint8Array(24); (globalThis.crypto || { getRandomValues: (a) => a.map(() => Math.floor(Math.random() * 256)) }).getRandomValues(b);
+    memToken = Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
+  }
+  try { localStorage.setItem(TOKEN_KEY, memToken); } catch { /* keep in memory */ }
+  return memToken;
+}
+
+function apiUrl() { return `${location.protocol}//${location.host}/api/profile`; }
+
+/** Fetch the saved server profile (creating it from the local one the first time). Returns the server profile or null. */
+export async function fetchServerProfile(profile) {
+  try {
+    const headers = { 'X-Token': getToken(), 'Content-Type': 'application/json' };
+    let r = await (await fetch(apiUrl(), { headers })).json();
+    if (!r.exists) r = await (await fetch(apiUrl(), { method: 'PUT', headers, body: JSON.stringify({ username: profile.username, loadout: profile.loadout }) })).json();
+    return r.exists ? r : null;
+  } catch { return null; }
+}
+
+/** Save name + loadout to the server (stats are never sent: only the server can change them). */
+export async function pushPrefs(profile) {
+  try {
+    await fetch(apiUrl(), { method: 'PUT', headers: { 'X-Token': getToken(), 'Content-Type': 'application/json' }, body: JSON.stringify({ username: profile.username, loadout: profile.loadout }) });
+    return true;
+  } catch { return false; }
 }
 
 export function saveProfile(profile) {

@@ -3,7 +3,7 @@ import { startGame } from '../server/index.js';
 let pass = 0, fail = 0;
 const ok = (c, m) => { if (c) pass++; else { fail++; console.log('FAIL ' + m); } };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const g = await startGame(0, { dm: { countdown: 0.3 } });
+const g = await startGame(0, { profileFile: null, dm: { countdown: 0.3 } });
 const mk = async (name) => { const c = { msgs: [], ws: new WebSocket(`ws://127.0.0.1:${g.port}/ws`) }; c.ws.onmessage = (e) => c.msgs.push(JSON.parse(e.data));
   await new Promise((r) => { c.ws.onopen = r; }); c.ws.send(JSON.stringify({ t: 'join', mode: 'deathmatch', name })); c.has = (t) => c.msgs.some((m) => m.t === t); return c; };
 const a = await mk('A'); await sleep(150);

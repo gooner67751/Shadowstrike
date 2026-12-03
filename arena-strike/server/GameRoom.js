@@ -3,6 +3,7 @@
 // detection (shared resolveShot against the exported arena geometry). Clients only send their position, aim and
 // button state; they can never say "I hit X" or "I have 999 HP".
 import { Deathmatch, assignSpawns } from '../shared/modes/Deathmatch.js';
+import { ProfileStore, publicProfile } from './ProfileStore.js';
 import { GunGame } from '../shared/modes/GunGame.js';
 import { WeaponState } from '../shared/weaponState.js';
 import { getWeapon, validForSlot, DEFAULT_LOADOUT } from '../shared/weapons.js';
@@ -30,7 +31,7 @@ class ServerPlayer {
   constructor(id, name, loadout, conn) {
     this.id = id; this.name = name; this.loadout = loadout; this.conn = conn;
     this.pos = [0, 0, 0]; this.yaw = 0; this.pitch = 0; this.crouch = false; this.onGround = true;
-    this.hp = 100; this.alive = false; this.respawnAt = 0;
+    this.hp = 100; this.alive = false; this.respawnAt = 0; this.key = null; this.playAcc = 0;
     this.slots = { 1: null, 2: null }; this.slot = 1;
     this.in = { trig: false, ads: false, dir: [0, 0, -1], want: 0, reload: false };
     this.adsT = 0; this.bloom = 0; this.speedRatio = 0; this.budget = 6; this.lastInAt = 0;
@@ -55,7 +56,8 @@ class ServerPlayer {
 
 export class GameRoom {
   /** @param {{world:object, spawns:{x,y,z,yaw}[], mode?:'deathmatch'|'gungame', rng?:()=>number, dm?:object}} o */
-  constructor({ world, spawns, mode = 'deathmatch', rng = Math.random, dm = {} }) {
+  constructor({ world, spawns, mode = 'deathmatch', rng = Math.random, dm = {}, store = null }) {
+    this.store = store;           // ProfileStore (server-side saved profiles) or null
     this.mode = mode; this.gg = mode === 'gungame'; this.cfg = { minPlayers: ROOM_MIN_PLAYERS, ...dm };
     this.world = world; this.spawns = spawns; this.rng = rng;
     this.dm = this._newRules();      // the shared rules object (Deathmatch or GunGame)
@@ -69,7 +71,10 @@ export class GameRoom {
 
   join(conn, info = {}) {
     const id = 'p' + this.nextId++;
-    const p = new ServerPlayer(id, cleanName(info.name), cleanLoadout(info.loadout), conn);
+    const key = this.store ? ProfileStore.keyFor(info.token) : null;
+    const saved = key ? this.store.ensure(key, { username: info.name, loadout: info.loadout })?.profile : null;
+    const p = new ServerPlayer(id, cleanName(saved ? saved.username : info.name), cleanLoadout(saved ? saved.loadout : info.loadout), conn);
+    p.key = saved ? key : null;
     this.players.set(id, p);
     this.dm.addParticipant(id, p.name);
     const ph = this.dm.phase;
@@ -84,6 +89,7 @@ export class GameRoom {
   leave(id) {
     const p = this.players.get(id);
     if (!p) return;
+    if (p.key && p.playAcc > 0) this.store.addStats(p.key, { playtime: p.playAcc });
     this.players.delete(id);
     this.dm.removeParticipant(id);
     this._broadcast({ t: 'left', id });
@@ -140,6 +146,7 @@ export class GameRoom {
 
   tick(dt) {
     this.time += dt; this.tickNo++;
+    if (this.store) for (const p of this.players.values()) { p.playAcc += dt; if (p.playAcc >= 10) { this._stat(p, { playtime: p.playAcc }); p.playAcc = 0; } }
     this._flushWith(this.dm.update(dt));
     if (this.dm.phase === 'live') {
       for (const p of this.players.values()) {
@@ -211,6 +218,7 @@ export class GameRoom {
     for (const [target, a] of per) {
       const res = target.takeDamage(a.damage);
       if (res.dealt <= 0) continue;
+      this._stat(p, { damage: res.dealt }, true);
       target.send({ t: 'hp', hp: Math.ceil(res.hp), from: p.id, head: a.head });
       p.send({ t: 'hit', victim: target.id, damage: a.damage, head: a.head, killed: res.killed, point: a.point.map((v) => +v.toFixed(2)) });
       if (res.killed) { target.respawnAt = this.time + GG_RESPAWN; this.dm.recordKill(p.id, target.id, { weapon: def.name, headshot: a.head }); }
@@ -218,11 +226,33 @@ export class GameRoom {
     this._flush();
   }
 
+  /** Add to a player's saved stats and tell them their new totals. */
+  _stat(p, delta, quiet = false) {
+    if (!p || !p.key) return;
+    const st = this.store.addStats(p.key, delta);
+    if (st && !quiet) p.send({ t: 'profile', stats: st });
+  }
+
   _flush() { this._flushWith(this.dm.update(0)); }
+
+  _recordEvent(e) {
+    if (!this.store) return;
+    if (e.type === 'elimination') {
+      if (e.killerId) this._stat(this.players.get(e.killerId), { kills: 1, xp: 10 });
+      if (!e.left) this._stat(this.players.get(e.victimId), { deaths: 1 });
+    } else if (e.type === 'roundEnd' || e.type === 'matchEnd') {    // Deathmatch round / Gun Game ladder
+      for (const p of this.players.values()) {
+        if (e.winnerId == null) this._stat(p, { xp: 5 });
+        else if (p.id === e.winnerId) this._stat(p, { wins: 1, xp: 50 });
+        else this._stat(p, { losses: 1, xp: 10 });
+      }
+    }
+  }
 
   _flushWith(events) {
     for (const e of events) {
       this._broadcast({ t: 'ev', e });
+      this._recordEvent(e);
       if (e.type === 'elimination' && this.gg && e.killerId) {      // promoted: new weapon, fully loaded
         const k = this.players.get(e.killerId), id = this.dm.weaponFor(e.killerId);
         if (k && k.alive && id) { k.slots[1] = new WeaponState(getWeapon(id)); k.slot = 1; k.slots[1].equip(this.time); k.send({ t: 'weapon', id }); }

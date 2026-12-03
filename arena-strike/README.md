@@ -61,7 +61,7 @@ arena-strike/
 | M4 Deathmatch | Done (single-player stand-ins): round rules in `shared/modes/Deathmatch.js` (countdown, last-alive wins, timeout by eliminations, draws, spectate, auto next round), DM spawn points, timer / alive count / kill feed / Tab standings, stats + XP saved. Opponents are stationary stand-in dummies until real players arrive in M7 |
 | M5 Gun Game | Done (single-player stand-ins): ladder of all 10 weapons, kill = next weapon, death = one level down + 3 s respawn, last-weapon kill wins, auto restart. Rules in `shared/modes/GunGame.js` |
 | M6 Sandbox | Done: infinite ammo, free weapon swaps (P/O), live stats panel (DPS, peak DPS, TTK, accuracy, head/body damage, kills), reset (Y), dummies move on/off (G), damage numbers |
-| M7 Multiplayer | **Parts 1-2 done: online Deathmatch + online Gun Game, first to 3 wins ends the match and sends everyone to the lobby.** Built-in WebSocket server (no Socket.IO / no install). The server owns round rules, health, ammo, fire rate and wall-checked hit detection; clients send position + aim. Speed-checked movement, mid-round join = spectate, disconnect handling. **Not yet:** server-side saved profiles, lag compensation |
+| M7 Multiplayer | **Done (all parts): online Deathmatch + online Gun Game, first to 3 wins ends the match and sends everyone to the lobby.** Built-in WebSocket server (no Socket.IO / no install). The server owns round rules, health, ammo, fire rate and wall-checked hit detection; clients send position + aim. Speed-checked movement, mid-round join = spectate, disconnect handling. **Not yet:** lag compensation |
 | M8 Polish | Not started |
 | M9 Final testing | Not started |
 
@@ -89,3 +89,13 @@ How it works: `server/ws.js` (WebSocket protocol), `server/GameRoom.js` (authori
 `node tools/export-arena.mjs` after changing the arena - `npm test` fails if it is stale).
 Known limits: movement is client-side with a speed check (no wall check on position yet), no lag compensation,
 stand-up hitboxes only, one room.
+
+## Saved profiles (M7 part 3)
+
+Your name, loadout and lifetime stats (kills, deaths, wins, losses, damage, playtime, XP) are kept **on the server** in
+`data/profiles.json` (override with the `PROFILE_FILE` environment variable). Only the server can change stats - it records
+them from real online matches; the client can only save its name and loadout (`/api/profile`).
+There are no passwords: each browser keeps a random secret token (`localStorage`), the server stores only its hash.
+Clearing your browser data = a new profile. Offline stand-in play only changes the local copy.
+**Hosting note:** on hosts with a temporary disk (e.g. Render's free plan) profiles reset whenever the server restarts;
+attach a persistent disk and point `PROFILE_FILE` at it to keep them.

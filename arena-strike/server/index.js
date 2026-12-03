@@ -24,10 +24,36 @@ const MIME = {
   '.ogg': 'audio/ogg',
 };
 
-export function createServer() {
+const json = (res, code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
+
+/** GET /api/profile (header X-Token) -> saved profile or {exists:false}.  PUT /api/profile {username, loadout} -> create/update. */
+function handleProfileApi(store, req, res) {
+  const key = ProfileStore.keyFor(req.headers['x-token']);
+  if (!key) return json(res, 401, { error: 'bad token' });
+  if (req.method === 'GET') {
+    const p = store.get(key);
+    return json(res, 200, p ? { exists: true, ...publicProfile(p) } : { exists: false });
+  }
+  if (req.method === 'PUT') {
+    let body = '';
+    req.on('data', (d) => { body += d; if (body.length > 4096) { req.destroy(); } });
+    req.on('end', () => {
+      let m; try { m = JSON.parse(body); } catch { return json(res, 400, { error: 'bad json' }); }
+      const made = store.ensure(key, m);
+      if (!made) return json(res, 503, { error: 'profile storage full' });
+      const p = made.created ? made.profile : store.setPrefs(key, m);     // stats are never taken from the client
+      json(res, 200, { exists: true, created: made.created, ...publicProfile(p) });
+    });
+    return;
+  }
+  json(res, 405, { error: 'method not allowed' });
+}
+
+export function createServer(store = null) {
   return http.createServer((req, res) => {
     try {
       const urlPath = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+      if (urlPath === '/api/profile') { if (!store) return json(res, 404, { error: 'profiles disabled' }); return handleProfileApi(store, req, res); }
       // /shared/* is served from the shared folder, everything else from /public.
       const isShared = urlPath.startsWith('/shared/');
       const root = isShared ? SHARED_DIR : PUBLIC_DIR;
@@ -59,18 +85,21 @@ export function createServer() {
 import { attachWebSocket } from './ws.js';
 import { GameRoom } from './GameRoom.js';
 import { loadArena } from './world.js';
+import { ProfileStore, publicProfile } from './ProfileStore.js';
 
 export const TICK = 30;
 
 /** Starts the game server: HTTP + WebSocket (/ws) with one Deathmatch room and one Gun Game room. Returns { server, room, stop }. */
-export function startGame(port = PORT, opts = {}) {
+export function startGame(port = PORT, { profileFile, ...opts } = {}) {
   const arena = loadArena();
+  // Saved profiles: data/profiles.json (or $PROFILE_FILE). Pass profileFile:null for memory only (tests).
+  const store = new ProfileStore(profileFile === undefined ? (process.env.PROFILE_FILE || path.resolve(__dirname, '..', 'data', 'profiles.json')) : profileFile);
   const rooms = {
-    deathmatch: new GameRoom({ world: arena.world, spawns: arena.spawns, mode: 'deathmatch', ...opts }),
-    gungame: new GameRoom({ world: arena.world, spawns: arena.spawns, mode: 'gungame', ...opts }),
+    deathmatch: new GameRoom({ world: arena.world, spawns: arena.spawns, mode: 'deathmatch', store, ...opts }),
+    gungame: new GameRoom({ world: arena.world, spawns: arena.spawns, mode: 'gungame', store, ...opts }),
   };
   const room = rooms.deathmatch;
-  const server = createServer();
+  const server = createServer(store);
   const conns = new Set();
   attachWebSocket(server, {
     path: '/ws',
@@ -87,7 +116,7 @@ export function startGame(port = PORT, opts = {}) {
   });
   let last = Date.now();
   const timer = setInterval(() => { const n = Date.now(); const dt = Math.min(0.25, (n - last) / 1000); for (const r of Object.values(rooms)) r.tick(dt); last = n; }, 1000 / TICK);
-  return new Promise((resolve) => server.listen(port, () => resolve({ server, room, rooms, port: server.address().port, stop: () => { clearInterval(timer); for (const c of [...conns]) c.close(1001); server.close(); server.closeAllConnections?.(); } })));
+  return new Promise((resolve) => server.listen(port, () => resolve({ server, room, rooms, store, port: server.address().port, stop: () => { clearInterval(timer); store.close(); for (const c of [...conns]) c.close(1001); server.close(); server.closeAllConnections?.(); } })));
 }
 
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);

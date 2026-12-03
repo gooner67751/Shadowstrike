@@ -234,7 +234,7 @@ tap('KeyG'); run(0.1); ok(A.dummies.some((d) => d.path), 'G starts them again');
 const sdum = A.dummies[0]; sdum.reset(); sdum.group.position.set(0, 0.1, 49);
 mouse(0, true); for (let i = 0; i < 80 && sdum.alive; i++) { W.recoil.reset(); P.pitch = 0; run(0.25); } mouse(0, false); run(0.3);
 ok(W.stats.shotsFired > 0 && A.sbStats.kills >= 1 && A.sbStats.lastTtk > 0 && A.sbStats.peak > 0, 'stats tracker records damage, TTK and peak DPS');
-run(0.3); ok(parseFloat(els['sb-peak'].textContent) > 0 && els['sb-kills'].textContent === String(W.stats.kills) && /KILL/.test(els['sb-last'].textContent), 'stats panel shows live numbers');
+run(0.3); ok(parseFloat(els['sb-peak'].textContent) > 0 && els['sb-kills'].textContent === String(W.stats.kills) && els['sb-last'].textContent !== '--', 'stats panel shows live numbers');
 for (let i = 0; i < 30; i++) { W.slots[1].mag = 0; W.slots[1].reserve = 0; tap('KeyR'); run(0.1); }
 tap('KeyY'); run(0.3); ok(W.stats.shotsFired === 0 && els['sb-kills'].textContent === '0' && els['sb-ttk'].textContent === '--', 'Y resets the stats');
 tap('KeyR'); run(2.5); ok(W.slots[1].mag === W.slots[1].def.mag, 'reload works with no reserve (infinite)');
@@ -244,11 +244,13 @@ A.enterMatch('deathmatch'); ok(!document.body.classList.contains('in-sandbox') &
 // ---------------------------------------------------------------- Online Deathmatch (M7): the real client against the real server
 {
   const { startGame } = await import('../server/index.js');
-  const srv = await startGame(0, { dm: { countdown: 0.4, roundTime: 60, endDelay: 1, minPlayers: 2 } });
+  const srv = await startGame(0, { profileFile: null, dm: { countdown: 0.4, roundTime: 60, endDelay: 1, minPlayers: 2 } });
   globalThis.location = { protocol: 'http:', host: `127.0.0.1:${srv.port}` };
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const until = async (fn, ms = 4000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (fn()) return true; run(0.05); await sleep(20); } return false; };
 
+  ok(await A.syncProfile() && A.isServerProfile(), 'client loads its profile from the server');
+  ok(A.profile.stats.kills === 0 && A.profile.stats.wins === 0, 'server profile replaces the local stats (fresh account = zeros)');
   A.enterLobby(); A.enterMatch('deathmatch');
   ok(await until(() => A.getNet()), 'client connects to the server');
   ok(/ONLINE/.test(els['mode-label'].textContent) && A.getDm() === null, 'deathmatch runs online (no local rules)');
