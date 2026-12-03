@@ -1,0 +1,101 @@
+# SHADOWSTRIKE
+
+Browser-based competitive 3D FPS (Three.js client, Node.js server).
+
+## Run
+
+```
+cd arena-strike
+npm start          # M1: static server on http://localhost:3000
+```
+
+Open http://localhost:3000, click **PLAY**, and move around.
+(From M7 on, `npm install` will be needed for Socket.IO.)
+
+## Architecture
+
+```
+arena-strike/
+├─ package.json
+├─ server/
+│  ├─ index.js            HTTP static server (M1). Socket.IO attached in M7.
+│  ├─ (M7) net/           Connection handling, rooms, protocol
+│  ├─ (M7) game/          Authoritative sim: Room, Match, Deathmatch, GunGame, Sandbox
+│  └─ (M7) data/          Persistent player profiles (JSON store)
+├─ shared/                (M2+) Code used by BOTH client and server
+│  ├─ weapons.js          Weapon definitions (damage, rate, recoil, ...)
+│  ├─ maps.js             Collider data for arenas (server raycasts against it)
+│  └─ protocol.js         Message names / constants
+└─ public/
+   ├─ index.html          Import map (Three.js via CDN), UI shells
+   ├─ css/style.css       HUD / menu styling
+   └─ js/
+      ├─ main.js          Bootstraps everything, owns the game loop
+      ├─ core/            Renderer, Input (keyboard/mouse/pointer lock)
+      ├─ player/          PlayerController (movement + camera)
+      ├─ world/           Collision (AABB world + raycast), arenas, lobby
+      ├─ combat/          (M2) Weapon framework, recoil, reload, hit effects
+      ├─ modes/           (M4-M6) Deathmatch, GunGame, Sandbox client logic
+      ├─ net/             (M7) Socket client, interpolation, prediction
+      ├─ ui/              (M3+) HUD, lobby menus, scoreboard
+      └─ audio/           (M8) Procedural WebAudio sound effects
+```
+
+### How systems communicate
+
+- **Game loop (`main.js`)** ticks Input → PlayerController → CollisionWorld → Renderer.
+- **Input** is polled state (keys/mouse delta) plus a few events (pointer lock change). Nothing else touches the DOM for input.
+- **PlayerController** owns position/velocity/yaw/pitch and asks **CollisionWorld** to resolve movement. It has no Three.js dependency except for writing to the camera, so the same movement rules can run on the server later.
+- **CollisionWorld** is pure data + math (AABBs, raycast). It has no Three.js dependency, so `shared/` can reuse it on the server for wall-checked, server-authoritative hit detection (M7).
+- **Arenas** build visual meshes and register colliders from one definition, so visuals and collision cannot drift apart.
+- **Multiplayer (M7)**: clients send input/aim/fire intents; the server simulates, raycasts against the same colliders, applies damage, and broadcasts state. Clients predict their own movement and interpolate remote players.
+- **Modes** are plug-in classes with a common interface (`onPlayerKilled`, `onRoundEnd`, `getHudState`, ...), so new modes/weapons/maps are data + one class.
+
+## Milestone status
+
+| Milestone | Status |
+|---|---|
+| M1 3D Foundation | Done (`npm run check` verifies the arena has no flickering overlapping surfaces) |
+| M2 Combat | Done (weapons, shooting, recoil, ADS, reload, switching, health, death; training dummies are temporary until M6) |
+| M3 Lobby/Loadouts | Done: 3D lobby, 3 portals, character, previews, stats board, loadout screen (4 slots, saved). Utilities are selectable but not usable in matches yet |
+| M4 Deathmatch | Done (single-player stand-ins): round rules in `shared/modes/Deathmatch.js` (countdown, last-alive wins, timeout by eliminations, draws, spectate, auto next round), DM spawn points, timer / alive count / kill feed / Tab standings, stats + XP saved. Opponents are stationary stand-in dummies until real players arrive in M7 |
+| M5 Gun Game | Done (single-player stand-ins): ladder of all 10 weapons, kill = next weapon, death = one level down + 3 s respawn, last-weapon kill wins, auto restart. Rules in `shared/modes/GunGame.js` |
+| M6 Sandbox | Done: infinite ammo, free weapon swaps (P/O), live stats panel (DPS, peak DPS, TTK, accuracy, head/body damage, kills), reset (Y), dummies move on/off (G), damage numbers |
+| M7 Multiplayer | **Done (all parts): online Deathmatch + online Gun Game, first to 3 wins ends the match and sends everyone to the lobby.** Built-in WebSocket server (no Socket.IO / no install). The server owns round rules, health, ammo, fire rate and wall-checked hit detection; clients send position + aim. Speed-checked movement, mid-round join = spectate, disconnect handling. **Not yet:** lag compensation |
+| M8 Polish | Not started |
+| M9 Final testing | Not started |
+
+## M1 controls
+
+| Key | Action |
+|---|---|
+| W A S D | Move |
+| Mouse | Look |
+| Space | Jump |
+| E | Sprint |
+| Shift | Aim down sights (hold) |
+| Ctrl or C | Crouch (C is a fallback because browsers can intercept Ctrl combos) |
+| Esc | Release mouse / pause |
+
+
+## Multiplayer (M7 part 1)
+
+Run `npm start`, open http://localhost:3000 in **two browser windows**, pick the Deathmatch (or Gun Game) portal in all of them. A round starts when
+three players are in the room (until then everyone sees a "WAITING FOR PLAYERS x / 3" screen; with only two windows open you stay on it). Other computers on your network can join with `http://<your-ip>:3000`.
+If the server can't be reached the game says so and falls back to the clearly labelled offline stand-ins.
+
+How it works: `server/ws.js` (WebSocket protocol), `server/GameRoom.js` (authoritative room), `shared/modes/Deathmatch.js`
+(round rules, same code the offline mode uses), `shared/arenaWorld.json` (arena collision for the server; regenerate with
+`node tools/export-arena.mjs` after changing the arena - `npm test` fails if it is stale).
+Known limits: movement is client-side with a speed check (no wall check on position yet), no lag compensation,
+stand-up hitboxes only, one room.
+
+## Saved profiles (M7 part 3)
+
+Your name, loadout and lifetime stats (kills, deaths, wins, losses, damage, playtime, XP) are kept **on the server** in
+`data/profiles.json` (override with the `PROFILE_FILE` environment variable). Only the server can change stats - it records
+them from real online matches; the client can only save its name and loadout (`/api/profile`).
+There are no passwords: each browser keeps a random secret token (`localStorage`), the server stores only its hash.
+Clearing your browser data = a new profile. Offline stand-in play only changes the local copy.
+**Hosting note:** on hosts with a temporary disk (e.g. Render's free plan) profiles reset whenever the server restarts;
+attach a persistent disk and point `PROFILE_FILE` at it to keep them.

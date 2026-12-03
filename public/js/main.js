@@ -12,7 +12,7 @@ import { Health } from './combat/Health.js';
 import { HUD } from './ui/HUD.js';
 import { Sfx } from './audio/Sfx.js';
 import { buildLobby } from './world/Lobby.js';
-import { loadProfile, saveProfile } from './profile/Profile.js';
+import { loadProfile, saveProfile, getToken, fetchServerProfile, pushPrefs } from './profile/Profile.js';
 import { LoadoutUI } from './ui/LoadoutUI.js';
 import { PRIMARIES, SECONDARIES, DEFAULT_LOADOUT } from '../../shared/weapons.js';
 import { Deathmatch, assignSpawns } from '../../shared/modes/Deathmatch.js';
@@ -220,7 +220,7 @@ try {
   // ---- loadout screen (opened at the loadout station) ----
   let loadoutOpen = false, loadoutTargetYaw = 0;
   const loadoutUI = new LoadoutUI({ slots: $('lo-slots'), options: $('lo-options'), note: $('lo-note') }, profile,
-    (lo) => { saveProfile(profile); lobby.setLoadout(lo); });
+    (lo) => { saveProfile(profile); lobby.setLoadout(lo); pushPrefs(profile); });
   function openLoadout() {
     loadoutOpen = true; loadoutUI.open();
     const st = lobby.stations.loadout;
@@ -236,6 +236,18 @@ try {
   }
   $('lo-close').addEventListener('click', () => closeLoadout(true));
   document.addEventListener('keydown', (e) => { if (e.code === 'Escape' && loadoutOpen) closeLoadout(false); });
+
+  // ---- server-side profile: the server's copy (name, loadout, stats) replaces the local one when reachable ----
+  let serverProfile = false;
+  async function syncProfile() {
+    const sp = await fetchServerProfile(profile);
+    if (!sp) return false;
+    profile.username = sp.username; Object.assign(profile.loadout, sp.loadout); Object.assign(profile.stats, sp.stats);
+    saveProfile(profile); serverProfile = true;
+    if (mode === 'lobby') { lobby.setStats(profile.stats); lobby.setLoadout(profile.loadout); lobby.setUsername(profile.username); $('name-card').textContent = profile.username; }
+    return true;
+  }
+  syncProfile();
 
   function setPrompt(text) {
     const el = $('prompt');
@@ -296,7 +308,7 @@ try {
     netMode = which;
     weapons.targets = remote.targets; dmFrozen = true;
     $('mode-label').textContent = `${MODES[which].name}  -  connecting to server...`;
-    n.connect({ mode: which, name: profile.username, loadout: profile.loadout }).then((w) => {
+    n.connect({ mode: which, name: profile.username, loadout: profile.loadout, token: getToken() }).then((w) => {
       if (gen !== netGen || mode !== 'match') { n.close(); return; }
       net = n; onlineState = w.state; dmFrozen = w.state.phase === 'countdown' || w.state.phase === 'waiting';
       $('mode-label').textContent = `${MODES[which].name}  -  ONLINE`;
@@ -328,26 +340,15 @@ try {
       try { sfx.shoot(getWeapon(m.w).sound); } catch { /* unknown weapon */ }
     });
     n.on('correct', (m) => { player.pos[0] = m.x; player.pos[1] = m.y; player.pos[2] = m.z; player.vel[0] = player.vel[1] = player.vel[2] = 0; });
+    n.on('profile', (m) => { Object.assign(profile.stats, m.stats); saveProfile(profile); });
     n.on('weapon', (m) => { weapons.setWeapon(1, m.id, t()); weapons.setWeapon(2, null, t()); if (weapons.slot !== 1) weapons.switchTo(1, t()); weapons.refillAll(); });
     n.on('ev', (m) => {
       const e = m.e;
-      if (e.type === 'elimination') { dmHud.feed(e, n.id); if (e.killerId === n.id) dmKills++; }
+      if (e.type === 'elimination') dmHud.feed(e, n.id);
       else if (e.type === 'roundStart' || e.type === 'start') sfx.respawn();
       else if (e.type === 'seriesEnd') seriesWinner = e.winnerName;
       else if (e.type === 'seriesOver') { netNotice = `MATCH OVER - ${seriesWinner ?? 'SOMEONE'} REACHED 3 WINS`; enterLobby(); netNoticeUntil = last + 5; }
-      else if (e.type === 'matchEnd') {
-        const won = e.winnerId === n.id;
-        profile.stats.kills += dmKills; dmKills = 0;
-        if (won) profile.stats.wins++; else profile.stats.losses++;
-        profile.stats.xp += won ? 50 : 10; saveProfile(profile);
-      }
-      else if (e.type === 'roundEnd') {
-        const won = e.winnerId === n.id, draw = e.winnerId == null;
-        profile.stats.kills += dmKills; dmKills = 0;
-        if (!draw) { if (won) profile.stats.wins++; else profile.stats.losses++; }
-        profile.stats.xp += (won ? 50 : 10);
-        saveProfile(profile);
-      }
+      // (kills / wins / XP are recorded by the server, which sends a 'profile' message with the new totals)
     });
     n.on('snap', (m) => { onlineState = m.state; dmFrozen = m.state.phase === 'countdown' || m.state.phase === 'waiting'; remote.sync(m.state.phase === 'waiting' ? [] : m.players, n.id); });
     n.on('close', () => {
@@ -438,7 +439,7 @@ try {
   function die(now) {
     dead = true; deathAt = now; deathT = 0;
     sfx.death();
-    if (net) { profile.stats.deaths++; saveProfile(profile); netMode === 'gungame' ? hud.setDead(true, RESPAWN_SECONDS) : hud.setDead(true, 0, 'Spectating until the round ends'); }
+    if (net) { netMode === 'gungame' ? hud.setDead(true, RESPAWN_SECONDS) : hud.setDead(true, 0, 'Spectating until the round ends'); }
     else if (gg) { profile.stats.deaths++; saveProfile(profile); gg.recordKill(null, ME_ID); hud.setDead(true, RESPAWN_SECONDS); }
     else if (dm) { profile.stats.deaths++; saveProfile(profile); dm.recordKill(null, ME_ID); hud.setDead(true, 0, 'Spectating until the round ends'); }
     else hud.setDead(true, RESPAWN_SECONDS);
@@ -588,7 +589,6 @@ try {
     if (net) {
       remote.update(dt, now);
       if (onlineState) { netMode === 'gungame' ? dmHud.setGunGame(onlineState, net.id, GG_NAMES) : dmHud.setState(onlineState, net.id); dmHud.showBoard(input.isDown('Tab')); }
-      profile.stats.playtime += dt;
     }
 
     // ---- gun game flow ----
@@ -651,7 +651,7 @@ try {
   requestAnimationFrame(frame);
 
   // Test hook for automated checks.
-  window.__arena = { player, world: arena.world, input, weapons, dummies, health, hud, fx, vm, me, dmBots, getDm: () => dm, getGg: () => gg, getNet: () => net, remote, sbStats, isFrozen: () => dmFrozen, enterMatch: (id) => enterMatch(id, performance.now() / 1000), enterLobby, getMode: () => mode, lobby, profile, loadoutUI, isLoadoutOpen: () => loadoutOpen, damagePlayer: (n) => damagePlayer(n, last) };
+  window.__arena = { player, world: arena.world, input, weapons, dummies, health, hud, fx, vm, me, dmBots, getDm: () => dm, getGg: () => gg, syncProfile, isServerProfile: () => serverProfile, getNet: () => net, remote, sbStats, isFrozen: () => dmFrozen, enterMatch: (id) => enterMatch(id, performance.now() / 1000), enterLobby, getMode: () => mode, lobby, profile, loadoutUI, isLoadoutOpen: () => loadoutOpen, damagePlayer: (n) => damagePlayer(n, last) };
 } catch (e) {
   console.error(e);
   $('error').textContent = 'Failed to start: ' + e.message + ' (Three.js is loaded from a CDN - check your internet connection.)';
