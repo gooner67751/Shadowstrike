@@ -26,6 +26,7 @@ import { Net } from './net/Net.js';
 import { RemotePlayers } from './net/RemotePlayers.js';
 import { PickupVisuals } from './world/PickupVisuals.js';
 import { GrenadeFx } from './combat/GrenadeFx.js';
+import { grappleHit } from '../../shared/combat.js';
 import { GrenadeSystem } from '../../shared/projectiles.js';
 import { MAX_HP } from '../../shared/pickups.js';
 
@@ -98,7 +99,7 @@ try {
     },
     onGrapple: ({ def, origin, dir }) => {
       vm.onFire(def, 0);
-      const hit = arena.world.raycast(origin, dir, def.grapple.range);
+      const hit = grappleHit(arena.world, weapons.targets, net ? gren.lastList : grenadeSim.list(), origin, dir, def.grapple.range, me);   // walls, floor, players and grenades
       if (!hit) { sfx.empty(); return; }
       player.startGrapple(hit.point, hit.normal, def.grapple); sfx.grapple();   // the server runs the same raycast and allows the fast pull
     },

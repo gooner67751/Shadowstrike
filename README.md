@@ -34,13 +34,13 @@ Open the page, click PLAY, walk around the lobby. Portals start Deathmatch, Gun 
 - **Aim:** a shot goes where the crosshair points, plus a small random spread (55% of the base values, `SPREAD_SCALE` in `shared/combat.js`); spread grows when moving, jumping or firing and shrinks when crouching or aiming.
 - **No recoil climb.** Each shot pushes you backwards instead (shotgun and sniper most, SMG least, less when aiming).
 - **Hitboxes** (head and body) shrink when crouching, identically on server and client. Dead players can't be hit and shots only count in a live round.
-- **Pickups (online):** 3 ammo crates (+20 ammo) and 2 armor pieces lie around the map. A taken crate returns after 40 s, armor after 90 s, somewhere else; everything is re-scattered each round. Armor: up to 5 pieces, lost on death; each piece gives an 8% chance (max 40%) that a hit only does half damage. Tunables: `shared/pickups.js`.
+- **Pickups (online):** 4 ammo crates (+20 ammo) and 2 armor pieces lie around the map. A taken crate returns after 40 s, armor after 90 s, somewhere else; everything is re-scattered each round. Armor: up to 5 pieces, lost on death; each piece gives an 8% chance (max 40%) that a hit only does half damage. Tunables: `shared/pickups.js`.
 
 ## Utilities
 Chosen at the loadout station (new profiles start with Grappling Hook + Frag Grenade). Press 3 / 4 in a match.
 | Slot | Utility | What it does |
 |---|---|---|
-| 3 | Grappling Hook | Fire at a surface up to 45 m away and be pulled to it |
+| 3 | Grappling Hook | Fire at anything up to 45 m away (walls, floor, players, thrown grenades) and be pulled to that point; 1.8 s cooldown |
 | 3 | Med Kit | Restores 60 HP over 4 s; one per life; can't be used at full health |
 | 3 | Knife | 55 damage, about 2.4 m reach, blocked by walls |
 | 3 | Shockwave Grenade | Pulse that knocks players back (including you) |
@@ -52,7 +52,7 @@ Chosen at the loadout station (new profiles start with Grappling Hook + Frag Gre
 Grenades are one per life. Online the server simulates them (`shared/projectiles.js`) and tells every client; offline modes run the same code locally.
 
 ## The arena
-36 x 36 m, with a 6.4 m central tower (ramps on the west and east sides), four corner buildings of stepped 1.2 m tiers and a stack of containers. Every obstacle can be stood on (`tools/test-climb.mjs`). Size is the constant `ARENA_HALF` in `public/js/world/TestArena.js`.
+54 x 54 m. A 6.4 m central tower (a steep 45-degree ramp from the west, a long gentle ramp from the east), four 13.5 m corner buildings (two stepped with 1.2 m tiers, two a single big 45-degree ramp up to a flat roof), container stacks and crate piles. Every obstacle can be stood on (`tools/test-climb.mjs`). Size is the constant `ARENA_HALF` in `public/js/world/TestArena.js`.
 After changing the arena run `node tools/export-arena.mjs` (the server uses `shared/arenaWorld.json`); `npm test` fails if it is stale.
 
 ## Server and anti-cheat

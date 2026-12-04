@@ -123,3 +123,21 @@ export function resolveShot(world, targets, origin, dir, maxDist, ignore = null)
   best.point = [origin[0] + dir[0] * best.dist, origin[1] + dir[1] * best.dist, origin[2] + dir[2] * best.dist];
   return best;
 }
+
+/**
+ * Where a grappling hook latches on: the first thing along the ray, which can be a wall, the floor, a player
+ * (their hitboxes) or a thrown grenade (a small sphere). `grenades` = [{x,y,z}]. Returns {point, normal, dist, kind} or null.
+ */
+export function grappleHit(world, targets, grenades, origin, dir, range, ignore = null) {
+  const r = resolveShot(world, targets, origin, dir, range, ignore);
+  let best = r.type === 'none' ? null : { point: r.point, normal: r.normal || [-dir[0], -dir[1], -dir[2]], dist: r.dist, kind: r.type };
+  for (const g of grenades || []) {
+    const lx = g.x - origin[0], ly = g.y - origin[1], lz = g.z - origin[2];
+    const t = lx * dir[0] + ly * dir[1] + lz * dir[2];
+    if (t < 0 || t > (best ? best.dist : range)) continue;
+    const d2 = lx * lx + ly * ly + lz * lz - t * t;
+    if (d2 > 0.35 * 0.35) continue;
+    best = { point: [origin[0] + dir[0] * t, origin[1] + dir[1] * t, origin[2] + dir[2] * t], normal: [-dir[0], -dir[1], -dir[2]], dist: t, kind: 'grenade' };
+  }
+  return best;
+}

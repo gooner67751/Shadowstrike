@@ -7,6 +7,7 @@ import { GRENADES } from '../../../shared/projectiles.js';
 export class GrenadeFx {
   constructor(scene) {
     this.scene = scene; this.group = new THREE.Group(); scene.add(this.group);
+    this.lastList = [];
     this.flying = new Map();   // projectile id -> mesh
     this.live = [];            // effects: { mesh(es), age, life, update(fx, t) }
     this.rope = null;
@@ -14,6 +15,7 @@ export class GrenadeFx {
 
   /** Sync the flying grenades with a list [{id,k,x,y,z}] (from the local sim or the server). */
   syncProjectiles(list) {
+    this.lastList = list;
     const ids = new Set(list.map((g) => g.id));
     for (const [id, m] of this.flying) if (!ids.has(id)) { this.group.remove(m); this.flying.delete(id); }
     for (const g of list) {

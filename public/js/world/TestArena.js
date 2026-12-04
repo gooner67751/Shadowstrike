@@ -28,7 +28,7 @@ function gridTexture(base, line, size = 256, cells = 4) {
 }
 
 /** Half the width of the playable square (metres). The whole map is ARENA_HALF * 2 across. */
-export const ARENA_HALF = 18;
+export const ARENA_HALF = 27;
 
 export function buildTestArena(scene) {
   const world = new CollisionWorld();
@@ -45,7 +45,7 @@ export function buildTestArena(scene) {
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
   const sc = sun.shadow.camera;
-  sc.left = -28; sc.right = 28; sc.top = 28; sc.bottom = -28; sc.near = 1; sc.far = 130;
+  sc.left = -40; sc.right = 40; sc.top = 40; sc.bottom = -40; sc.near = 1; sc.far = 150;
   sun.shadow.bias = -0.0004;
   scene.add(sun);
 
@@ -121,7 +121,7 @@ export function buildTestArena(scene) {
   }
 
   // ===========================================================================
-  // SHELL (a tiny 36 x 36 m arena)
+  // SHELL (a 54 x 54 m arena)
   // ===========================================================================
   const H = ARENA_HALF;
   box(0, -1, 0, H * 2 + 3, 1, H * 2 + 3, 0x1c2230);               // floor: top surface is y = 0
@@ -132,23 +132,23 @@ export function buildTestArena(scene) {
   box(H + 0.5, 0, 0, 1, 14, H * 2, WALL);
 
   // ===========================================================================
-  // A few BIG obstacles around a central tower. Every one of them can be climbed (ramps or 1 m steps).
+  // BIG obstacles around a central tower. Every one of them can be climbed (ramps or 1.2 m steps).
   // ===========================================================================
-  // Central tower: ramps up to a top deck from the west and the east
-  box(0, 0, 0, 6, 6.4, 6, 0x3b4660);
-  box(0, 6.4, 0, 2, 1.2, 2, 0x4a5878);            // jumpable block on the deck
-  ramp(-16.5, 0, '+x', 13.5, 3.5, 0, 6.4);            // west ramp
-  ramp(16.5, 0, '-x', 13.5, 3.5, 0, 6.4);             // east ramp
-  strip(0, 6.3, -3.05, 6, 0.08, 0.06);
-  strip(0, 6.3, 3.05, 6, 0.08, 0.06);
+  // Central tower (9 x 9, 6.4 m): a steep 45-degree ramp from the west, a long gentle one from the east
+  box(0, 0, 0, 9, 6.4, 9, 0x3b4660);
+  box(0, 6.4, 0, 3, 1.2, 3, 0x4a5878);            // jumpable block on the deck
+  ramp(-10.9, 0, '+x', 6.4, 5, 0, 6.4);           // west ramp: 45 degrees
+  ramp(18, 0, '-x', 13.5, 5, 0, 6.4);             // east ramp: ~25 degrees
+  strip(0, 6.3, -4.55, 9, 0.08, 0.06);
+  strip(0, 6.3, 4.55, 9, 0.08, 0.06);
 
-  // Buildings: big ones are a ramp up to a flat roof, small ones are stepped (1 m tiers, jumpable)
+  // Corner buildings (13.5 x 13.5): two are stepped (1.2 m tiers), two are ONE big 45-degree ramp up to a flat roof
   const palette = [0x394058, 0x4a3f63, 0x2f4a4e, 0x5a4036, 0x3a4a68, 0x4f4f66, 0x40384f];
   function building(x0, x1, z0, z1, i, color) {
     const w = x1 - x0, d = z1 - z0, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
-    if (Math.min(w, d) >= 8 && Math.max(w, d) >= 14) {
-      const h = [3, 3.4, 2.6][i % 3], L = Math.round(h * 3.4);          // ~17 degree ramp
-      const alongX = w >= d, flip = i % 2 === 1, long = alongX ? w : d, roofLen = long - L;
+    if (i % 2 === 1) {                                        // big ramp: rise = run (45 degrees), then the roof
+      const h = 5.4, L = h, alongX = i === 1 || i === 3, flip = i === 3 || i === 2;
+      const long = alongX ? w : d, roofLen = long - L;
       if (alongX) {
         ramp(flip ? x1 : x0, cz, flip ? '-x' : '+x', L, d, 0, h);
         box(flip ? x0 + roofLen / 2 : x1 - roofLen / 2, 0, cz, roofLen, h, d, color);
@@ -158,15 +158,21 @@ export function buildTestArena(scene) {
       }
       return;
     }
-    const tiers = Math.max(1, Math.min(4, Math.floor((Math.min(w, d) - 1) / 2)));      // 1.2 m risers, each tier 2 m narrower
-    for (let t = 0; t < tiers; t++) box(cx, t * 1.2, cz, w - t * 2, 1.2, d - t * 2, color);
+    const tiers = 4;                                          // 1.2 m risers, each tier 3 m narrower
+    for (let t = 0; t < tiers; t++) box(cx, t * 1.2, cz, w - t * 3, 1.2, d - t * 3, color);
   }
-  [[-15, -6, -15, -6], [6, 15, -15, -6], [-15, -6, 6, 15], [6, 15, 6, 15]]      // one in each corner
+  [[-22.5, -9, -22.5, -9], [9, 22.5, -22.5, -9], [-22.5, -9, 9, 22.5], [9, 22.5, 9, 22.5]]      // one in each corner
     .forEach(([x0, x1, z0, z1], i) => building(x0, x1, z0, z1, i, palette[i % palette.length]));
 
-  // Cover in the north lane (jumpable): a container stack
+  // Cover in the lanes (all jumpable): container stacks and crate piles
   const cc = [0xb4462f, 0x2f6fb4, 0x3f8f5a];
-  box(0, 0, -10.5, 8, 1.2, 3, cc[0]); box(0, 1.2, -10.5, 6, 1.2, 3, cc[1]); box(0, 2.4, -10.5, 4, 1.2, 3, cc[2]);
+  function stack(x, z, w, d, rot) {
+    const a = rot ? d : w, b = rot ? w : d;
+    box(x, 0, z, a, 1.2, b, cc[0]); box(x, 1.2, z, rot ? a : a - 3, 1.2, rot ? b - 3 : b, cc[1]); box(x, 2.4, z, rot ? a : a - 6, 1.2, rot ? b - 6 : b, cc[2]);
+  }
+  stack(0, -16, 12, 4.5, false);
+  stack(-18, 0, 12, 4.5, true);
+  box(23, 0, 0, 4, 1.2, 4, cc[1]); box(23, 1.2, 0, 2, 1.2, 2, cc[2]);
 
   // ---- spawn points: spread over open ground (deterministic: farthest-point sampling), facing the middle ----
   const open = [];
@@ -187,16 +193,16 @@ export function buildTestArena(scene) {
     half: H,
     // Training dummies (sandbox). Standing at spawnPoints[0] and looking north gives targets at ~10, 8 and 3-5 m, plus one on the tower.
     dummies: [
-      { x: 0, z: 6 }, { x: 4, z: 8 }, { x: -2, z: 10, path: { axis: 'x', range: 2, speed: 2.2 } },
-      { x: 1.5, y: 6.4, z: -2 },                  // on top of the central tower
-      { x: 0, z: 13, path: { axis: 'x', range: 3, speed: 3.5 } },
+      { x: 0, z: 6 }, { x: 4, z: 9 }, { x: -3, z: 12, path: { axis: 'x', range: 2, speed: 2.2 } },
+      { x: 2.5, y: 6.4, z: -3 },                  // on top of the central tower
+      { x: 0, z: 14, path: { axis: 'x', range: 3, speed: 3.5 } },
     ],
     dmSpawns,
     spawnPoints: [
       { x: 0, y: 0.1, z: 16, yaw: 0 },
       { x: 0, y: 0.1, z: 12, yaw: 0 },
-      { x: -10, y: 0.1, z: 0, yaw: -Math.PI * 0.75 },
-      { x: 10, y: 0.1, z: 0, yaw: Math.PI * 0.75 },
+      { x: -14, y: 0.1, z: 8, yaw: -Math.PI * 0.75 },
+      { x: 14, y: 0.1, z: 8, yaw: Math.PI * 0.75 },
     ],
   };
 }

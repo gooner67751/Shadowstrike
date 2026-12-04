@@ -7,7 +7,7 @@ import { ProfileStore, publicProfile } from './ProfileStore.js';
 import { GunGame } from '../shared/modes/GunGame.js';
 import { WeaponState } from '../shared/weaponState.js';
 import { getWeapon, validForSlot, isPlayableUtility, DEFAULT_LOADOUT } from '../shared/weapons.js';
-import { normalize, fireRays, spreadFor, resolveShot, damageFor, playerHitboxes } from '../shared/combat.js';
+import { normalize, fireRays, spreadFor, resolveShot, damageFor, playerHitboxes, grappleHit } from '../shared/combat.js';
 import { MoveValidator } from '../shared/movement.js';
 import { GrenadeSystem } from '../shared/projectiles.js';
 import { Pickups, findPickupSpots, evadeChance, PICKUPS, MAX_HP } from '../shared/pickups.js';
@@ -251,7 +251,7 @@ export class GameRoom {
     const origin = [p.pos[0], p.pos[1] + p.eye, p.pos[2]];
     if (def.grenade) { this.grenades.throw(p.id, def.grenade.kind, origin, normalize(p.in.dir)); return; }       // the grenade simulation does the rest
     if (def.grapple) {                                  // Grappling hook: if the hook finds a surface, the server allows a fast pull for a while
-      const g = this.world.raycast(origin, normalize(p.in.dir), def.grapple.range);
+      const g = grappleHit(this.world, [...this.players.values()].filter((t) => t !== p && t.alive), this.grenades.list(), origin, normalize(p.in.dir), def.grapple.range, p);
       if (g) p.boostUntil = this.time + Math.min(def.grapple.maxTime, g.dist / def.grapple.speed + 0.5);
       return;
     }
