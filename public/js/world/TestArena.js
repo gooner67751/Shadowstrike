@@ -28,7 +28,7 @@ function gridTexture(base, line, size = 256, cells = 4) {
 }
 
 /** Half the width of the playable square (metres). The whole map is ARENA_HALF * 2 across. */
-export const ARENA_HALF = 37;
+export const ARENA_HALF = 18;
 
 export function buildTestArena(scene) {
   const world = new CollisionWorld();
@@ -36,7 +36,7 @@ export function buildTestArena(scene) {
   scene.add(group);
 
   scene.background = new THREE.Color(0x08060f);
-  scene.fog = new THREE.Fog(0x08060f, 24, 85);
+  scene.fog = new THREE.Fog(0x08060f, 16, 60);
 
   // Lighting
   scene.add(new THREE.HemisphereLight(0x8f7fd6, 0x120e1e, 0.62));
@@ -45,7 +45,7 @@ export function buildTestArena(scene) {
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
   const sc = sun.shadow.camera;
-  sc.left = -48; sc.right = 48; sc.top = 48; sc.bottom = -48; sc.near = 1; sc.far = 130;
+  sc.left = -28; sc.right = 28; sc.top = 28; sc.bottom = -28; sc.near = 1; sc.far = 130;
   sun.shadow.bias = -0.0004;
   scene.add(sun);
 
@@ -121,7 +121,7 @@ export function buildTestArena(scene) {
   }
 
   // ===========================================================================
-  // SHELL (a compact 74 x 74 m arena)
+  // SHELL (a tiny 36 x 36 m arena)
   // ===========================================================================
   const H = ARENA_HALF;
   box(0, -1, 0, H * 2 + 3, 1, H * 2 + 3, 0x1c2230);               // floor: top surface is y = 0
@@ -132,35 +132,21 @@ export function buildTestArena(scene) {
   box(H + 0.5, 0, 0, 1, 8, H * 2, WALL);
 
   // ===========================================================================
-  // Few, BIG obstacles. Every one of them can be climbed (ramps, 1 m steps, or jumpable height).
+  // A few BIG obstacles around a central tower. Every one of them can be climbed (ramps or 1 m steps).
   // ===========================================================================
-  // Central tower: three ramps up to a top deck
-  box(0, 0, 0, 12, 3.4, 12, 0x3b4660);
-  box(0, 3.4, 0, 4.5, 1.2, 4.5, 0x4a5878);        // jumpable block on the deck
-  ramp(0, 19, '-z', 13, 4.5, 0, 3.4);             // south ramp
-  ramp(19, 0, '-x', 13, 4.5, 0, 3.4);             // east ramp
-  ramp(-19, 0, '+x', 13, 4.5, 0, 3.4);            // west ramp
-  strip(0, 3.3, -6.05, 12, 0.08, 0.06);
-  strip(0, 3.3, 6.05, 12, 0.08, 0.06);
-
-  // Overpass (north): walk over it or under it
-  box(-2, 3, -21, 8, 0.5, 5, 0x394058);
-  ramp(-18, -21, '+x', 12, 5, 0, 3.5);
-  ramp(14, -21, '-x', 12, 5, 0, 3.5);
-
-  // Sniper tower (south-east): deck + parapet (back and sides, open at the ramp end) + own ramp
-  box(27.5, 4, 26, 6, 0.5, 6, 0x394058);
-  for (const [lx, lz] of [[25.2, 23.7], [29.8, 23.7], [25.2, 28.3], [29.8, 28.3]]) box(lx, 0, lz, 0.9, 4, 0.9, 0x2a3142);
-  box(27.5, 4.5, 23.25, 6, 1.1, 0.5, 0x55627f);       // back parapet (full width)
-  box(27.5, 4.5, 28.75, 6, 1.1, 0.5, 0x55627f);
-  box(30.25, 4.5, 26, 0.5, 1.1, 5, 0x55627f);
-  ramp(12, 26, '+x', 12.5, 3.6, 0, 4.5);
+  // Central tower: ramps up to a top deck from the west and the east
+  box(0, 0, 0, 6, 3.4, 6, 0x3b4660);
+  box(0, 3.4, 0, 2, 1.2, 2, 0x4a5878);            // jumpable block on the deck
+  ramp(-13, 0, '+x', 10, 3.5, 0, 3.4);            // west ramp
+  ramp(13, 0, '-x', 10, 3.5, 0, 3.4);             // east ramp
+  strip(0, 3.3, -3.05, 6, 0.08, 0.06);
+  strip(0, 3.3, 3.05, 6, 0.08, 0.06);
 
   // Buildings: big ones are a ramp up to a flat roof, small ones are stepped (1 m tiers, jumpable)
   const palette = [0x394058, 0x4a3f63, 0x2f4a4e, 0x5a4036, 0x3a4a68, 0x4f4f66, 0x40384f];
   function building(x0, x1, z0, z1, i, color) {
     const w = x1 - x0, d = z1 - z0, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
-    if (Math.min(w, d) >= 9 && Math.max(w, d) >= 15) {
+    if (Math.min(w, d) >= 8 && Math.max(w, d) >= 14) {
       const h = [3, 3.4, 2.6][i % 3], L = Math.round(h * 3.4);          // ~17 degree ramp
       const alongX = w >= d, flip = i % 2 === 1, long = alongX ? w : d, roofLen = long - L;
       if (alongX) {
@@ -175,26 +161,18 @@ export function buildTestArena(scene) {
     const tiers = Math.max(1, Math.min(3, Math.floor((Math.min(w, d) - 2) / 4) + 1));
     for (let t = 0; t < tiers; t++) box(cx, t * 1.0, cz, w - t * 4, 1.0, d - t * 4, color);
   }
-  [[18, 33, -33, -21], [-33, -21, -33, -21], [-33, -23, -12, 2], [24, 33, -12, 0], [-33, -15, 20, 33], [21, 33, 9, 18], [-12, -6, 24, 33]]
+  [[-15, -6, -15, -6], [6, 15, -15, -6], [-15, -6, 6, 15], [6, 15, 6, 15]]      // one in each corner
     .forEach(([x0, x1, z0, z1], i) => building(x0, x1, z0, z1, i, palette[i % palette.length]));
 
-  // A little cover in between (all jumpable or climbable)
-  const cc = [0xb4462f, 0x2f6fb4, 0x3f8f5a, 0xc99a2e];
-  box(14, 0, -13.5, 9, 1.1, 3, cc[0]); box(14, 0, -10, 9, 1.1, 3, cc[1]); box(14, 1.1, -11.75, 9, 1.1, 3, cc[2]);   // container stack
-  box(-13, 0, -12, 4, 1.1, 4, 0x6b5a3e); box(-9, 0, -9, 3, 1.1, 3, 0x7a6644);                                       // crates
-  for (let i = 0; i < 4; i++) box(11, 0, 8 + i * 3.4, 3, 0.9 * (i + 1), 3, 0x7c5fb4);                                // chain-jump steps
-  box(16, 0, 14, 1.1, 1.1, 4.4, 0x8a8f9c);                                                                           // jersey barrier
-  for (const x of [-14, -7, 0, 7, 14]) { box(x, 0, -33, 1.5, 1.1, 1.5, 0x8d96aa); strip(x, 1.15, -33, 1.7, 0.1, 1.7); }   // colonnade
-  box(-27, 1.3, 12, 4.8, 0.7, 11, 0x5a5f6e); box(-29.2, 0, 12, 0.4, 1.3, 11, 0x4a4f5e); box(-24.8, 0, 12, 0.4, 1.3, 11, 0x4a4f5e);   // crawl tunnel (crouch)
-  for (const [x, z] of [[-14, 12], [-15.5, 12.5], [-14.5, 13.9], [-13, 13.4]]) cyl(x, 0, z, 0.6, 1.2, 0xc2410c, 0.25);   // barrels
-  box(-12, 0, 9, 8, 1.0, 1.1, 0xb8a77a); box(-16, 0, 6.475, 1.1, 1.0, 3.95, 0xb8a77a); box(-8, 0, 6.475, 1.1, 1.0, 3.95, 0xb8a77a);   // sandbag C
-  cyl(8, 0, 31, 2.4, 1.1, 0x9aa4b2, 0.7);
+  // Cover in the north lane (jumpable): a container stack
+  const cc = [0xb4462f, 0x2f6fb4, 0x3f8f5a];
+  box(0, 0, -10.5, 8, 1.1, 3, cc[0]); box(0, 1.1, -10.5, 4, 1.1, 3, cc[2]);
 
   // ---- spawn points: spread over open ground (deterministic: farthest-point sampling), facing the middle ----
   const open = [];
-  for (let z = -34; z <= 34; z += 2) for (let x = -34; x <= 34; x += 2) {
-    const onRamp = [-1.6, 0, 1.6].some((a) => [-1.6, 0, 1.6].some((b) => world.rampHeightAt(x + a, z + b) > 0.001));   // never on or under a ramp
-    if (!onRamp && !world.overlaps([x, 0.05, z], 1.3, 1.9)) open.push([x, z]);
+  for (let z = -H + 1.5; z <= H - 1.4; z += 1) for (let x = -H + 1.5; x <= H - 1.4; x += 1) {
+    const onRamp = [-1.4, 0, 1.4].some((a) => [-1.4, 0, 1.4].some((b) => world.rampHeightAt(x + a, z + b) > 0.001));   // never on or under a ramp
+    if (!onRamp && !world.overlaps([x, 0.05, z], 0.9, 1.9)) open.push([x, z]);
   }
   const picked = [open.reduce((a, b) => (b[0] + b[1] < a[0] + a[1] ? b : a))];
   while (picked.length < 12) {
@@ -207,18 +185,18 @@ export function buildTestArena(scene) {
   return {
     world,
     half: H,
-    // Training dummies (sandbox). Standing at spawnPoints[0] and looking down the lane gives targets at ~10, 18 and 30 m.
+    // Training dummies (sandbox). Standing at spawnPoints[0] and looking north gives targets at ~10, 8 and 3-5 m, plus one on the tower.
     dummies: [
-      { x: 0, z: 24 }, { x: 4, z: 16 }, { x: -2, z: 28, path: { axis: 'x', range: 3, speed: 2.2 } },
-      { x: 3, y: 3.4, z: -3.5 },                  // on top of the central tower
-      { x: 0, z: 31, path: { axis: 'x', range: 4, speed: 3.5 } },
+      { x: 0, z: 6 }, { x: 4, z: 8 }, { x: -2, z: 10, path: { axis: 'x', range: 2, speed: 2.2 } },
+      { x: 1.5, y: 3.4, z: -2 },                  // on top of the central tower
+      { x: 0, z: 13, path: { axis: 'x', range: 3, speed: 3.5 } },
     ],
     dmSpawns,
     spawnPoints: [
-      { x: 0, y: 0.1, z: 34, yaw: 0 },
-      { x: 0, y: 0.1, z: 27, yaw: 0 },
-      { x: -22, y: 0.1, z: -6, yaw: -Math.PI * 0.75 },
-      { x: 22, y: 0.1, z: -4, yaw: Math.PI * 0.75 },
+      { x: 0, y: 0.1, z: 16, yaw: 0 },
+      { x: 0, y: 0.1, z: 12, yaw: 0 },
+      { x: -10, y: 0.1, z: 0, yaw: -Math.PI * 0.75 },
+      { x: 10, y: 0.1, z: 0, yaw: Math.PI * 0.75 },
     ],
   };
 }

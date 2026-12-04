@@ -35,8 +35,8 @@ const shootUntil = async (shooter, victim, cond, ms = 4000) => {
 };
 pa.client = a; pb.client = b; pc.client = c;
 // keep the others out of the line of fire
-put(pc, 22, -4);
-put(pa, 0, 34); put(pb, 0, 24);
+put(pc, -16.5, 0);
+put(pa, 0, 16); put(pb, 0, 6);
 ok(await shootUntil(pa, pb, () => a.evs('elimination').length > 0), 'A kills B');
 const el = a.evs('elimination')[0];
 ok(el.killerLevel === 1 && el.victimLevel === 0, 'kill: A to level 2, B stays level 1');
@@ -47,7 +47,7 @@ const st = a.msgs.filter((m) => m.t === 'snap').at(-1).state;
 ok(st.level === 1 && st.weapon === GG_LADDER[1] && st.nextWeapon === GG_LADDER[2], 'snapshot carries my level / weapon / next weapon');
 
 // win the ladder twice -> series (first to 2 wins here) ends, everyone is sent to the lobby
-const lastLevel = (n) => { room.dm.players.get(a.id).level = GG_LADDER.length - 1; put(pa, 0, 34); put(pb, 0, 24); pb.alive = true; pb.hp = 250; };
+const lastLevel = (n) => { room.dm.players.get(a.id).level = GG_LADDER.length - 1; put(pa, 0, 16); put(pb, 0, 6); pb.alive = true; pb.hp = 250; };
 await b.until(() => pb.alive, 4500); lastLevel(); room.players.get(a.id).slots[1] = room.players.get(a.id).slots[1];
 ok(await shootUntil(pa, pb, () => a.evs('matchEnd').length > 0, 6000), 'a kill with the last weapon wins the ladder');
 ok(!a.evs('seriesEnd').length, 'one win does not end the series');

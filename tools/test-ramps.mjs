@@ -22,7 +22,7 @@ world.ramps.forEach((r, i) => {
   for (const sd of [-1, 1]) for (const along of [0.25, 0.5, 0.75]) tries.push({ n: `side ${sd}@${along}`, a: r.aMin + (r.aMax - r.aMin) * along, c: (sd < 0 ? r.cMin : r.cMax) + sd * 6, w: [0, -sd] });
   for (const t of tries) {
     const [x, z] = at(r, t.a, t.c);
-    if (Math.abs(x) > 36 || Math.abs(z) > 36 || world.overlaps([x, 0.05, z], 0.3, 1.7)) { ok(true, 'start spot is outside / inside another building: skipped'); continue; }
+    if (Math.abs(x) > 17 || Math.abs(z) > 17 || world.overlaps([x, 0.05, z], 0.3, 1.7)) { ok(true, 'start spot is outside / inside another building: skipped'); continue; }
     const p = new PlayerController(world); p.spawn(x, 0.05, z, 0);
     for (let k = 0; k < 40; k++) p.update(0.016, {});
     const [wA, wC] = t.w; const wx = r.axis === 0 ? wA : wC, wz = r.axis === 0 ? wC : wA; p.yaw = Math.atan2(-wx, -wz);

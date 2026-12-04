@@ -12,11 +12,11 @@ export const PICKUP_RADIUS = 1.3;
 export const evadeChance = (pieces) => Math.min(PICKUPS.armor.max, Math.max(0, pieces)) * PICKUPS.armor.evadeEach;
 
 /** Candidate spots: open, flat ground away from walls/buildings, on a coarse grid. Deterministic. */
-export function findPickupSpots(world, avoid = [], { step = 3, edge = 34, clear = 1.1 } = {}) {
+export function findPickupSpots(world, avoid = [], { step = 2, edge = 15, clear = 0.7 } = {}) {
   const spots = [];
   for (let z = -edge; z <= edge; z += step) for (let x = -edge; x <= edge; x += step) {
     if (world.overlaps([x, 0.05, z], clear + 0.3, 1.7)) continue;
-    if (avoid.some((a) => Math.hypot(a.x - x, a.z - z) < 6)) continue;
+    if (avoid.some((a) => Math.hypot(a.x - x, a.z - z) < 3)) continue;
     spots.push({ x, y: 0, z });
   }
   return spots;

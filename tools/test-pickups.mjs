@@ -11,9 +11,9 @@ ok(PICKUPS.ammo.amount === 20 && PICKUPS.armor.max === 5, 'ammo crate = 20 ammo,
 ok(evadeChance(0) === 0 && evadeChance(5) > evadeChance(1) && evadeChance(5) <= 0.5 && evadeChance(9) === evadeChance(5), 'evade chance grows with armor, is slight, and is capped');
 
 const spots = findPickupSpots(arena.world, arena.spawns);
-ok(spots.length > 20, `plenty of candidate spots (${spots.length})`);
+ok(spots.length > 5, `plenty of candidate spots (${spots.length})`);
 ok(spots.every((s) => !arena.world.overlaps([s.x, 0.05, s.z], 0.4, 1.7)), 'every spot is open ground (nobody can be stuck in one)');
-ok(spots.every((s) => arena.spawns.every((a) => Math.hypot(a.x - s.x, a.z - s.z) >= 6)), 'no pickup right on a spawn point');
+ok(spots.every((s) => arena.spawns.every((a) => Math.hypot(a.x - s.x, a.z - s.z) >= 3)), 'no pickup right on a spawn point');
 
 // manager
 { let seed = 5; const rng = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -57,10 +57,10 @@ const run = (room, n) => { for (let i = 0; i < n; i++) room.tick(1 / 30); };
 { const hits = (armor, rolls) => {
     const room = mk(rolls); const ca = mkConn(), cb = mkConn();
     const A = room.join(ca, { name: 'A', loadout: { primary: 'assault_rifle', secondary: 'pistol' } }), B = room.join(cb, { name: 'B', loadout: { primary: 'smg', secondary: 'pistol' } });
-    run(room, 20); A.pos = [0, 0.1, 34]; B.pos = [0, 0.1, 27]; B.armor = armor;
+    run(room, 20); A.pos = [0, 0.1, 16]; B.pos = [0, 0.1, 9]; B.armor = armor;
     room.rng = () => rolls[0];
     const d = [0, (B.pos[1] + 1.0) - (A.pos[1] + 1.65), -7]; const l = Math.hypot(...d);
-    room.message(A.id, { t: 'in', x: 0, y: 0.1, z: 34, yaw: 0, pitch: 0, dir: d.map((v) => v / l), trig: true, ads: true }); run(room, 3);
+    room.message(A.id, { t: 'in', x: 0, y: 0.1, z: 16, yaw: 0, pitch: 0, dir: d.map((v) => v / l), trig: true, ads: true }); run(room, 3);
     return { dealt: 250 - B.hp, msg: ca.msgs.find((m) => m.t === 'hit') };
   };
   const none = hits(0, [0.0]), lucky = hits(5, [0.0]), unlucky = hits(5, [0.999]);

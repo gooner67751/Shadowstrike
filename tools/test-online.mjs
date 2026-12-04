@@ -46,12 +46,12 @@ ok(await a.until(() => a.of('correct').length), 'teleport rejected and corrected
 ok(Math.abs(pa.pos[0] - before[0]) < 0.01, 'server position unchanged after a teleport attempt');
 
 // ---- shooting: a looks down a clear lane at b
-place(pa, 0, 34); place(pb, 0, 24);   // same lane the practice dummy uses (clear, no walls)
+place(pa, 0, 16); place(pb, 0, 6);   // same lane the practice dummy uses (clear, no walls)
 const aim = (from, to) => { const d = [to[0] - from[0], (to[1] + 1.0) - (from[1] + 1.65), to[2] - from[2]]; const l = Math.hypot(...d); return d.map((v) => v / l); };
 let dir = aim(pa.pos, pb.pos);
-a.send({ t: 'in', x: 0, y: 0.1, z: 34, yaw: 0, pitch: 0, dir, trig: false });
+a.send({ t: 'in', x: 0, y: 0.1, z: 16, yaw: 0, pitch: 0, dir, trig: false });
 await sleep(100);
-a.send({ t: 'in', x: 0, y: 0.1, z: 34, yaw: 0, pitch: 0, dir, trig: true, ads: true });
+a.send({ t: 'in', x: 0, y: 0.1, z: 16, yaw: 0, pitch: 0, dir, trig: true, ads: true });
 ok(await a.until(() => a.of('hit').length > 0, 2000), 'shooter receives a server hit confirmation');
 ok(await b.until(() => b.of('hp').length > 0), 'victim receives hp update from the server');
 ok(b.of('hp')[0].hp < 250 && pb.hp < 250, 'server applied damage');
@@ -63,7 +63,7 @@ const end = a.evs('roundEnd')[0];
 ok(end.winnerId === a.id && end.reason === 'last_survivor', 'Alice wins the round');
 const el = a.evs('elimination')[0];
 ok(el.killerId === a.id && el.victimId === b.id && el.weapon === 'Assault Rifle', 'elimination event names killer, victim, weapon');
-a.send({ t: 'in', x: 0, y: 0.1, z: 34, yaw: 0, pitch: 0, dir, trig: false });
+a.send({ t: 'in', x: 0, y: 0.1, z: 16, yaw: 0, pitch: 0, dir, trig: false });
 
 // ---- wall blocks shots (server checks the arena geometry)
 ok(await a.until(() => a.evs('roundCountdown').length >= 2 && a.evs('roundStart').length >= 2, 4000), 'next round starts automatically');
