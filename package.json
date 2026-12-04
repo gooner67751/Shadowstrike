@@ -7,7 +7,7 @@
   "scripts": {
     "start": "node server/index.js",
     "check": "node tools/arena-stats.mjs && node tools/test-climb.mjs && node tools/check-arena.mjs",
-    "test": "node tools/test-combat.mjs && node tools/test-manager.mjs && node tools/test-loadout.mjs && node tools/test-deathmatch.mjs && node tools/test-gungame.mjs && node tools/test-sandbox.mjs && node tools/export-arena.mjs --check && node tools/test-online.mjs && node tools/test-waiting.mjs && node tools/test-gg-online.mjs && node tools/test-profiles.mjs && node tools/test-utilities.mjs && node tools/test-pickups.mjs && node tools/test-ramps.mjs && node tools/test-movement.mjs && node tools/arena-stats.mjs && node tools/test-climb.mjs && node tools/check-arena.mjs && node tools/smoke-client.mjs",
+    "test": "node tools/test-combat.mjs && node tools/test-grenades.mjs && node tools/test-manager.mjs && node tools/test-loadout.mjs && node tools/test-deathmatch.mjs && node tools/test-gungame.mjs && node tools/test-sandbox.mjs && node tools/export-arena.mjs --check && node tools/test-online.mjs && node tools/test-waiting.mjs && node tools/test-gg-online.mjs && node tools/test-profiles.mjs && node tools/test-utilities.mjs && node tools/test-pickups.mjs && node tools/test-ramps.mjs && node tools/test-movement.mjs && node tools/arena-stats.mjs && node tools/test-climb.mjs && node tools/check-arena.mjs && node tools/smoke-client.mjs",
     "smoke": "node tools/smoke-client.mjs"
   },
   "engines": {

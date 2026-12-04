@@ -104,4 +104,15 @@ export class Sfx {
   death() { if (!this.ctx) return; const t = this._t; this._tone(t, 220, 40, 0.9, 0.6, 'sawtooth'); this._noise(t, 0.7, { type: 'lowpass', freq: 400, gain: 0.5 }); }
   respawn() { if (!this.ctx) return; const t = this._t; this._tone(t, 330, 660, 0.25, 0.25, 'triangle'); }
   pickup() { if (!this.ctx) return; const t = this._t; this._tone(t, 520, 780, 0.09, 0.25, 'triangle'); this._tone(t + 0.08, 780, 1040, 0.12, 0.25, 'triangle'); }
+  throwGrenade() { if (!this.ctx) return; const t = this._t; this._noise(t, 0.12, { type: 'bandpass', freq: 900, gain: 0.25 }); }
+  grapple() { if (!this.ctx) return; const t = this._t; this._tone(t, 900, 300, 0.12, 0.25, 'square'); this._noise(t + 0.02, 0.1, { type: 'highpass', freq: 2500, gain: 0.25 }); }
+  /** Explosion-ish sounds for each grenade kind; `near` 0..1 scales the volume with distance. */
+  boom(kind, near = 1) {
+    if (!this.ctx) return; const t = this._t, v = Math.max(0.15, near);
+    if (kind === 'frag') { this._tone(t, 120, 30, 0.6, 0.8 * v, 'sawtooth'); this._noise(t, 0.55, { type: 'lowpass', freq: 900, gain: 0.9 * v }); }
+    else if (kind === 'shockwave') { this._tone(t, 220, 40, 0.5, 0.7 * v, 'sine'); this._noise(t, 0.3, { type: 'lowpass', freq: 500, gain: 0.5 * v }); }
+    else if (kind === 'flash') { this._tone(t, 3200, 2800, 0.5, 0.25 * v, 'sine'); this._noise(t, 0.12, { type: 'highpass', freq: 3000, gain: 0.6 * v }); }
+    else if (kind === 'smoke') this._noise(t, 0.9, { type: 'bandpass', freq: 1800, gain: 0.35 * v });
+    else if (kind === 'incendiary') { this._noise(t, 0.7, { type: 'lowpass', freq: 1200, gain: 0.6 * v }); this._tone(t, 180, 60, 0.4, 0.4 * v, 'triangle'); }
+  }
 }

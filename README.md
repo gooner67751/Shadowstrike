@@ -134,3 +134,8 @@ The view never climbs. Each shot pushes you backwards a bit instead (shotgun and
 - Shooting no longer lifts the crosshair. Instead each shot pushes you backwards a little (a lot for shotgun / sniper / hand cannon, less when aiming).
 - Spread is 55% of the original (`SPREAD_SCALE` in `shared/combat.js`).
 - Pickups on the small map: 3 ammo crates and 2 armor pieces at a time.
+
+## Utilities
+- Slot 3 (primary): Grappling Hook (fire to latch onto a surface and get pulled, up to 45 m), Med Kit, Knife, Shockwave Grenade.
+- Slot 4 (secondary): Frag, Smoke, Flash, Incendiary. One grenade per life.
+- Online, the server simulates grenades and the grapple permission; the client only draws them and applies knock-back. Offline modes simulate locally (`shared/projectiles.js`).

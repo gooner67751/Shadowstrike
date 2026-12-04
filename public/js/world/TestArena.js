@@ -126,21 +126,21 @@ export function buildTestArena(scene) {
   const H = ARENA_HALF;
   box(0, -1, 0, H * 2 + 3, 1, H * 2 + 3, 0x1c2230);               // floor: top surface is y = 0
   const WALL = 0x2a3142;
-  box(0, 0, -H - 0.5, H * 2 + 2, 8, 1, WALL);
-  box(0, 0, H + 0.5, H * 2 + 2, 8, 1, WALL);
-  box(-H - 0.5, 0, 0, 1, 8, H * 2, WALL);
-  box(H + 0.5, 0, 0, 1, 8, H * 2, WALL);
+  box(0, 0, -H - 0.5, H * 2 + 2, 14, 1, WALL);
+  box(0, 0, H + 0.5, H * 2 + 2, 14, 1, WALL);
+  box(-H - 0.5, 0, 0, 1, 14, H * 2, WALL);
+  box(H + 0.5, 0, 0, 1, 14, H * 2, WALL);
 
   // ===========================================================================
   // A few BIG obstacles around a central tower. Every one of them can be climbed (ramps or 1 m steps).
   // ===========================================================================
   // Central tower: ramps up to a top deck from the west and the east
-  box(0, 0, 0, 6, 3.4, 6, 0x3b4660);
-  box(0, 3.4, 0, 2, 1.2, 2, 0x4a5878);            // jumpable block on the deck
-  ramp(-13, 0, '+x', 10, 3.5, 0, 3.4);            // west ramp
-  ramp(13, 0, '-x', 10, 3.5, 0, 3.4);             // east ramp
-  strip(0, 3.3, -3.05, 6, 0.08, 0.06);
-  strip(0, 3.3, 3.05, 6, 0.08, 0.06);
+  box(0, 0, 0, 6, 6.4, 6, 0x3b4660);
+  box(0, 6.4, 0, 2, 1.2, 2, 0x4a5878);            // jumpable block on the deck
+  ramp(-16.5, 0, '+x', 13.5, 3.5, 0, 6.4);            // west ramp
+  ramp(16.5, 0, '-x', 13.5, 3.5, 0, 6.4);             // east ramp
+  strip(0, 6.3, -3.05, 6, 0.08, 0.06);
+  strip(0, 6.3, 3.05, 6, 0.08, 0.06);
 
   // Buildings: big ones are a ramp up to a flat roof, small ones are stepped (1 m tiers, jumpable)
   const palette = [0x394058, 0x4a3f63, 0x2f4a4e, 0x5a4036, 0x3a4a68, 0x4f4f66, 0x40384f];
@@ -158,15 +158,15 @@ export function buildTestArena(scene) {
       }
       return;
     }
-    const tiers = Math.max(1, Math.min(3, Math.floor((Math.min(w, d) - 2) / 4) + 1));
-    for (let t = 0; t < tiers; t++) box(cx, t * 1.0, cz, w - t * 4, 1.0, d - t * 4, color);
+    const tiers = Math.max(1, Math.min(4, Math.floor((Math.min(w, d) - 1) / 2)));      // 1.2 m risers, each tier 2 m narrower
+    for (let t = 0; t < tiers; t++) box(cx, t * 1.2, cz, w - t * 2, 1.2, d - t * 2, color);
   }
   [[-15, -6, -15, -6], [6, 15, -15, -6], [-15, -6, 6, 15], [6, 15, 6, 15]]      // one in each corner
     .forEach(([x0, x1, z0, z1], i) => building(x0, x1, z0, z1, i, palette[i % palette.length]));
 
   // Cover in the north lane (jumpable): a container stack
   const cc = [0xb4462f, 0x2f6fb4, 0x3f8f5a];
-  box(0, 0, -10.5, 8, 1.1, 3, cc[0]); box(0, 1.1, -10.5, 4, 1.1, 3, cc[2]);
+  box(0, 0, -10.5, 8, 1.2, 3, cc[0]); box(0, 1.2, -10.5, 6, 1.2, 3, cc[1]); box(0, 2.4, -10.5, 4, 1.2, 3, cc[2]);
 
   // ---- spawn points: spread over open ground (deterministic: farthest-point sampling), facing the middle ----
   const open = [];
@@ -188,7 +188,7 @@ export function buildTestArena(scene) {
     // Training dummies (sandbox). Standing at spawnPoints[0] and looking north gives targets at ~10, 8 and 3-5 m, plus one on the tower.
     dummies: [
       { x: 0, z: 6 }, { x: 4, z: 8 }, { x: -2, z: 10, path: { axis: 'x', range: 2, speed: 2.2 } },
-      { x: 1.5, y: 3.4, z: -2 },                  // on top of the central tower
+      { x: 1.5, y: 6.4, z: -2 },                  // on top of the central tower
       { x: 0, z: 13, path: { axis: 'x', range: 3, speed: 3.5 } },
     ],
     dmSpawns,

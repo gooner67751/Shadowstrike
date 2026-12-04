@@ -343,7 +343,7 @@ grenadeDef('incendiary_grenade', 'Incendiary Grenade', SLOT.UTILITY_2, 'incendia
 /** Utilities that can actually be used in a match. */
 // Grapple + grenade definitions exist (and shared/projectiles.js simulates grenades) but are not wired into the game yet,
 // so they are NOT listed here: the loadout screen keeps saying "NOT USABLE YET" for them.
-export const PLAYABLE_UTILITIES = new Set(['knife', 'med_kit']);
+export const PLAYABLE_UTILITIES = new Set(['knife', 'med_kit', 'grappling_hook', 'shockwave_grenade', 'frag_grenade', 'smoke_grenade', 'flash_grenade', 'incendiary_grenade']);
 export const isPlayableUtility = (id) => PLAYABLE_UTILITIES.has(id);
 
 // ============================ API ============================

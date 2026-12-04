@@ -5,6 +5,7 @@
 export const MV = {
   halfW: 0.3, hStand: 1.8, hCrouch: 1.15,
   maxSpeed: 10.5,         // sprint is 8.2 m/s; the margin covers weapon speed bonuses and network jitter
+  maxSpeedBoost: 32,      // while the SERVER knows you are being flung (grappling hook, shockwave)
   maxSpeedCrouch: 6.5,    // crouch walk is 2.8 m/s
   jumpSpeed: 8.0, gravity: 24,
   tol: 0.55,              // vertical tolerance (step-ups, message timing)
@@ -37,13 +38,13 @@ export class MoveValidator {
    * @param {boolean} crouch
    * @returns {{ok:boolean, reason?:string}}  (state advances only when ok)
    */
-  check(next, dt, crouch) {
+  check(next, dt, crouch, boost = false) {
     dt = Math.min(0.25, Math.max(0, dt));
     const prev = this.pos, h = crouch ? MV.hCrouch : MV.hStand;
     const crouchT = crouch ? this.crouchT + dt : 0;
 
     // 1. horizontal speed (a token bucket, so lag bursts are fine but sustained speed-hacking is not)
-    const limit = crouch && crouchT > 0.3 ? MV.maxSpeedCrouch : MV.maxSpeed;
+    const limit = boost ? MV.maxSpeedBoost : crouch && crouchT > 0.3 ? MV.maxSpeedCrouch : MV.maxSpeed;
     const budget = Math.min(limit * 0.4 + 0.5, this.budget + limit * dt);
     const dist = Math.hypot(next[0] - prev[0], next[2] - prev[2]);
     if (dist > budget + 1e-6) return { ok: false, reason: 'speed' };
@@ -64,7 +65,7 @@ export class MoveValidator {
     const grounded = next[1] - support <= MV.groundEps;
     const dy = next[1] - prev[1];
     let noFall = this.noFall;
-    if (grounded) noFall = 0;
+    if (grounded || boost) noFall = 0;
     else {
       if (dy > MV.jumpSpeed * 1.15 * dt + 0.4) return { ok: false, reason: 'fly' };
       if (dy < -0.02) noFall = Math.max(0, noFall - 2 * dt); else noFall += dt;

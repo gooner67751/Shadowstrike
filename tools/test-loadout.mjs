@@ -13,7 +13,7 @@ for (const w of WEAPON_LIST) {
 ok(weaponStatRows(WEAPON_LIST.find((w) => w.id === 'shotgun'))[6][2] === '1 shot', 'shotgun shows a 1-shot kill');
 
 // ---- utilities catalog
-ok(UTILITIES.length === 8 && UTILITIES.filter((u) => u.implemented).map((u) => u.id).sort().join() === 'knife,med_kit', '8 utilities; only Knife and Med Kit are flagged usable');
+ok(UTILITIES.length === 8 && UTILITIES.every((u) => u.implemented), 'all 8 utilities are usable');
 ok(validForSlot('utility1', 'knife') && !validForSlot('utility2', 'knife') && validForSlot('utility2', 'frag_grenade'), 'utility slot rules');
 ok(validForSlot('primary', 'sniper') && !validForSlot('primary', 'pistol') && !validForSlot('secondary', 'nope'), 'weapon slot rules');
 
@@ -34,7 +34,7 @@ ok(ui.select('utility1', null) && profile.loadout.utility1 === null, 'utility sl
 ui.selectSlot('secondary');
 ok(els.options.innerHTML.includes('data-id="revolver"') && els.options.innerHTML.includes('class="opt sel" data-id="pistol"'), 'switching slot lists its options and marks the current one');
 ui.selectSlot('utility2');
-ok(els.options.innerHTML.includes('NOT USABLE YET') && /not built yet/.test(els.note.textContent), 'utility screen says they are not usable yet');
+ok(!els.options.innerHTML.includes('NOT USABLE YET') && /press 4/i.test(els.note.textContent), 'utility screen no longer says anything is unusable');
 ui.selectSlot('bogus'); ok(ui.selected === 'utility2', 'bad slot key ignored');
 
 // ---- profile persistence + sanitising

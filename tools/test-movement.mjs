@@ -37,7 +37,7 @@ ok(replay([0, 0.1, 16], 0, [{ t: 3, f: 1, r: 1, yaw: 0.7 }, { t: 3, f: 1, r: -1,
 // climb every ramp, then run off the top and fall
 world.ramps.forEach((r, i) => {
   const cc = (r.cMin + r.cMax) / 2, lo = r.sign > 0 ? r.aMin : r.aMax;
-  const a = lo - r.sign * 4; const [x, z] = r.axis === 0 ? [a, cc] : [cc, a];
+  const a = lo - r.sign * 1; const [x, z] = r.axis === 0 ? [a, cc] : [cc, a];
   const [wx, wz] = r.axis === 0 ? [r.sign, 0] : [0, r.sign];
   const rej = replay([x, 0.1, z], yawFor(wx, wz), [{ t: 2.5, yaw: yawFor(wx, wz) }, { t: 7, f: 1, sprint: true, yaw: yawFor(wx, wz) }, { t: 3, f: 1, jump: true, yaw: yawFor(wx, wz) }]);
   ok(rej.length === 0, `ramp ${i}: climbing, running off and falling is accepted (${rej.slice(0, 3).join(' ')})`);

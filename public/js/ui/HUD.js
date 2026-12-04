@@ -6,7 +6,7 @@ const MODE_LABEL = { auto: 'Full-auto', semi: 'Semi-auto', burst: 'Burst' };
 export class HUD {
   constructor() {
     this.el = {
-      hpNum: $('hp-num'), armorPips: $('armor-pips'), toast: $('pk-toast'), hpBar: $('hp-bar'), health: $('health'),
+      hpNum: $('hp-num'), blind: $('blind'), armorPips: $('armor-pips'), toast: $('pk-toast'), hpBar: $('hp-bar'), health: $('health'),
       ammo: $('ammo'), mag: $('ammo-mag'), res: $('ammo-res'), wname: $('wname'), mode: $('firemode'),
       slots: [...document.querySelectorAll('.slot')],
       crosshair: $('crosshair'), hit: $('hitmarker'), vignette: $('vignette'),
@@ -87,9 +87,15 @@ export class HUD {
   /** Red screen flash when hurt (strength 0..1). */
   damageFlash(strength = 0.6) { this.flash = Math.max(this.flash, strength); }
 
+  /** Flash grenade: the screen goes white for `sec` seconds (then fades out over the last 1.2 s). */
+  blind(sec) { this.blindT = Math.max(this.blindT || 0, sec); }
+
   /** Called every frame: decays the flash and adds a low-health pulse. */
   updateVignette(dt, hpRatio, alive) {
     this.flash = Math.max(0, this.flash - dt * 1.6);
+    this.blindT = Math.max(0, (this.blindT || 0) - dt);
+    const bo = Math.min(1, this.blindT / 1.2).toFixed(3);
+    if (this._last.blind !== bo) { this._last.blind = bo; this.el.blind.style.opacity = bo; }
     const pulse = alive && hpRatio < 0.3 ? (0.18 + 0.12 * Math.sin(performance.now() / 160)) * (1 - hpRatio / 0.3) * 2 : 0;
     this.el.vignette.style.opacity = Math.min(1, this.flash + pulse).toFixed(3);
   }

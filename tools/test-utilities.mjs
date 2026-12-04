@@ -9,7 +9,7 @@ let pass = 0, fail = 0;
 const ok = (c, m) => { if (c) pass++; else { fail++; console.log('FAIL ' + m); } };
 
 // ---- definitions
-ok(isPlayableUtility('knife') && isPlayableUtility('med_kit') && !isPlayableUtility('frag_grenade'), 'only knife + med kit are playable');
+ok(isPlayableUtility('knife') && isPlayableUtility('med_kit') && isPlayableUtility('frag_grenade') && isPlayableUtility('grappling_hook') && !isPlayableUtility('hacker'), 'all utilities are playable');
 ok(!PRIMARIES.some((w) => w.id === 'knife') && !SECONDARIES.some((w) => w.id === 'med_kit') && WEAPON_LIST.length === 10, 'utilities do not leak into the weapon lists');
 const knife = getWeapon('knife'), kit = getWeapon('med_kit');
 ok(knife.melee && Math.ceil(100 / knife.damage) === 2 && knife.range.max < 3, 'knife: 2 stabs kill, very short range');
@@ -23,7 +23,7 @@ const mkTarget = (x, z) => ({ hp: 100, get alive() { return this.hp > 0; }, getH
 { const world = new CollisionWorld(); const near = mkTarget(0, -2), far = mkTarget(0, -4);
   let healed = 0; const w = new WeaponManager({ world, targets: [near, far], hooks: { onHeal: () => healed++ }, owner: {} });
   w.setLoadout({ primary: 'assault_rifle', secondary: 'pistol', utility1: 'knife', utility2: 'frag_grenade' }, 0);
-  ok(w.slots[3]?.def.id === 'knife' && w.slots[4] === null, 'slot 3 = knife, unimplemented grenade slot stays empty');
+  ok(w.slots[3]?.def.id === 'knife' && w.slots[4]?.def.id === 'frag_grenade', 'slot 3 = knife, slot 4 = frag grenade');
   const aim = { origin: [0, 1.4, 0], dir: [0, 0, -1] };
   w.update(0.016, 1, { slot: 3 }, aim, {}); ok(w.slot === 3, 'key 3 switches to the knife');
   let t = 2; const stab = () => { w.update(0.016, t, { trigger: true }, aim, { hurt: false }); t += 0.016; w.update(0.016, t, { trigger: false }, aim, {}); t += 0.7; };
@@ -52,7 +52,7 @@ const mkTarget = (x, z) => ({ hp: 100, get alive() { return this.hp > 0; }, getH
   const B = room.join(cb, { name: 'B', loadout: { primary: 'smg', secondary: 'pistol', utility1: 'med_kit' } });
   for (let i = 0; i < 20; i++) room.tick(1 / 30);
   ok(room.dm.phase === 'live', 'round live');
-  ok(A.slots[3]?.def.id === 'knife' && A.slots[4] === null && B.slots[3]?.def.id === 'med_kit', 'server builds slot 3 from the validated loadout (grenades ignored)');
+  ok(A.slots[3]?.def.id === 'knife' && A.slots[4]?.def.id === 'smoke_grenade' && B.slots[3]?.def.id === 'med_kit', 'server builds slots 3 and 4 from the validated loadout');
   const place = (p, x, z) => { p.pos = [x, 0.1, z]; p.budget = 6; };
   const input = (p, o) => room.message(p.id, { t: 'in', x: p.pos[0], y: p.pos[1], z: p.pos[2], yaw: 0, pitch: 0, dir: [0, 0, -1], slot: 3, ...o });
   const run = (n) => { for (let i = 0; i < n; i++) room.tick(1 / 30); };

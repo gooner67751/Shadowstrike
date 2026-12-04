@@ -34,6 +34,7 @@ export class PlayerController {
     this.height = PLAYER.heightStand;
     this.eye = PLAYER.eyeStand;  // smoothed eye height
     this.push = [0, 0];     // weapon push-back velocity (x, z)
+    this.grapple = null;    // active grappling hook {target, speed, left}
     this.bobTime = 0;
     this.bobAmount = 0;
     this.camOffset = 0;   // smooths instant step-ups (camera eases instead of snapping)
@@ -48,7 +49,7 @@ export class PlayerController {
     this.crouching = false;
     this.height = PLAYER.heightStand;
     this.eye = PLAYER.eyeStand;
-    this.push = [0, 0]; this.camOffset = 0;
+    this.push = [0, 0]; this.camOffset = 0; this.grapple = null;
   }
 
   get speed() { return Math.hypot(this.vel[0], this.vel[2]); }
@@ -94,8 +95,12 @@ export class PlayerController {
     else if (cmd.sprint && cmd.forward > 0.1) maxSpeed = PLAYER.sprintSpeed;
     maxSpeed *= cmd.speedMult ?? 1;   // weapon weight / aiming down sights
 
+    // --- Grappling hook: while reeling in, the pull replaces normal movement ---
+    const pulling = this.grapple ? this._pull(dt, cmd) : false;
+
     // --- Horizontal velocity ---
     const hasInput = wl > 1e-6;
+    if (!pulling) {
     if (this.onGround) {
       // Friction when no input
       if (!hasInput) {
@@ -125,6 +130,7 @@ export class PlayerController {
     }
     this.vel[1] -= PLAYER.gravity * dt;
     if (this.vel[1] < -PLAYER.maxFall) this.vel[1] = -PLAYER.maxFall;
+    }
 
     // --- Move with collision ---
     // Weapon push-back (extra velocity from shooting) fades quickly; it moves you through the same collision code
@@ -141,6 +147,7 @@ export class PlayerController {
     this.camOffset -= r.stepDy;
     this.camOffset *= Math.exp(-dt * 16);
     if (Math.abs(this.camOffset) < 1e-4) this.camOffset = 0;
+    if (pulling && (r.hitX || r.hitZ || r.hitY)) this.grapple = null;     // bumped into something: let go
     if (r.hitX) this.vel[0] = 0;
     if (r.hitZ) this.vel[2] = 0;
     if (r.hitY) this.vel[1] = 0;
@@ -186,4 +193,32 @@ PlayerController.prototype.addPush = function (dir, amount) {
   const l = Math.hypot(dir[0], dir[2]); if (l < 1e-6) return;
   this.push[0] -= dir[0] / l * amount; this.push[1] -= dir[2] / l * amount;
   const m = Math.hypot(this.push[0], this.push[1]); if (m > 3.5) { this.push[0] *= 3.5 / m; this.push[1] *= 3.5 / m; }
+};
+
+/** A shockwave / explosion shoves you: adds velocity (vx, vy, vz) in m/s. */
+PlayerController.prototype.addImpulse = function (v) {
+  this.vel[0] += v[0]; this.vel[2] += v[2];
+  if (v[1] > 0) { this.vel[1] = Math.max(this.vel[1], v[1]); this.onGround = false; }
+};
+
+/** Hook onto `point` (offset a little away from the surface via `normal`): reel in at g.speed until you arrive. */
+PlayerController.prototype.startGrapple = function (point, normal, g) {
+  this.grapple = { target: [point[0] + normal[0] * 0.9, point[1] + normal[1] * 0.9 + 0.5, point[2] + normal[2] * 0.9], anchor: point, speed: g.speed, left: g.maxTime, age: 0 };
+};
+PlayerController.prototype.cancelGrapple = function () { this.grapple = null; };
+
+/** One step of the pull. Returns true while still pulling. Jump lets go (and keeps your speed). */
+PlayerController.prototype._pull = function (dt, cmd) {
+  const g = this.grapple;
+  g.age += dt; g.left -= dt;
+  const cx = this.pos[0], cy = this.pos[1] + this.height * 0.6, cz = this.pos[2];
+  const dx = g.target[0] - cx, dy = g.target[1] - cy, dz = g.target[2] - cz, d = Math.hypot(dx, dy, dz);
+  if ((cmd.jump && g.age > 0.2) || g.left <= 0 || d < 1.3) {
+    const keep = d < 1.3 ? 0.35 : 0.8; this.vel[0] *= keep; this.vel[1] *= keep; this.vel[2] *= keep;
+    this.grapple = null; return false;
+  }
+  const s = Math.min(g.speed, d / dt);
+  this.vel[0] = dx / d * s; this.vel[1] = dy / d * s; this.vel[2] = dz / d * s;
+  this.onGround = false;
+  return true;
 };

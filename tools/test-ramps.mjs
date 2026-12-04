@@ -11,7 +11,7 @@ const at = (r, a, c) => (r.axis === 0 ? [a, c] : [c, a]);
 world.ramps.forEach((r, i) => {
   const cc = (r.cMin + r.cMax) / 2, hi = r.sign > 0 ? r.aMax : r.aMin, lo = r.sign > 0 ? r.aMin : r.aMax;
   // 1. climb from the low end
-  { const p = new PlayerController(world); const [x, z] = at(r, lo - r.sign * 4, cc); p.spawn(x, 0.05, z, 0);
+  { const p = new PlayerController(world); const [x, z] = at(r, lo - r.sign * 1, cc); p.spawn(x, 0.05, z, 0);
     const wa = r.sign, wx = r.axis === 0 ? wa : 0, wz = r.axis === 0 ? 0 : wa; p.yaw = Math.atan2(-wx, -wz);
     for (let k = 0; k < 40; k++) p.update(0.016, {});
     let maxY = 0; for (let k = 0; k < 900; k++) { p.update(0.016, { forward: 1, right: 0 }); maxY = Math.max(maxY, p.pos[1]); }

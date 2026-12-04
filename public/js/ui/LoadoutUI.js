@@ -85,7 +85,7 @@ export class LoadoutUI {
       html = none + UTILITIES.filter((u) => u.slot === slot).map((u) =>
         `<div class="opt${lo[key] === u.id ? ' sel' : ''}" data-id="${u.id}"><div class="opt-top"><b>${esc(u.name)}</b>` +
         (u.implemented ? '' : `<em class="soon">NOT USABLE YET</em>`) + `</div><p>${esc(u.desc)}</p></div>`).join('');
-      this.els.note.textContent = 'Knife and Med Kit work in matches (press 3). The grenades and grappling hook can be chosen and saved, but are not built yet.';
+      this.els.note.textContent = 'In a match: press 3 for your primary utility and press 4 for your secondary one. Grenades are thrown with the fire button and you get one per life.';
     }
     this.els.options.innerHTML = html;
   }

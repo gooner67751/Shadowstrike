@@ -25,6 +25,8 @@ import { DmHud } from './ui/DmHud.js';
 import { Net } from './net/Net.js';
 import { RemotePlayers } from './net/RemotePlayers.js';
 import { PickupVisuals } from './world/PickupVisuals.js';
+import { GrenadeFx } from './combat/GrenadeFx.js';
+import { GrenadeSystem } from '../../shared/projectiles.js';
 import { MAX_HP } from '../../shared/pickups.js';
 
 const MAX_STEP = 1 / 120;   // physics substep (prevents tunneling at low FPS)
@@ -90,6 +92,16 @@ try {
       fx.damageNumber(point, damage, { head, killed });
       sfx.hit(head, killed);
     },
+    onThrow: ({ def, kind, origin, dir }) => {
+      sfx.throwGrenade(); vm.onFire(def, 0);
+      if (!net) grenadeSim.throw('me', kind, origin, dir);          // online, the server throws it (and tells everyone)
+    },
+    onGrapple: ({ def, origin, dir }) => {
+      vm.onFire(def, 0);
+      const hit = arena.world.raycast(origin, dir, def.grapple.range);
+      if (!hit) { sfx.empty(); return; }
+      player.startGrapple(hit.point, hit.normal, def.grapple); sfx.grapple();   // the server runs the same raycast and allows the fast pull
+    },
     onEmpty: () => sfx.empty(),
     onReloadStart: (def) => sfx.reload(def),
     onShell: () => sfx.shell(),
@@ -99,6 +111,28 @@ try {
       if (!initial) sfx.switchWeapon();
     },
   };
+  // ---- grenades (offline modes simulate them here; online the server does) ----
+  const matchScene = gfx.scene;
+  const gren = new GrenadeFx(matchScene);
+  const grenadeSim = new GrenadeSystem({
+    world: arena.world,
+    getTargets: () => {
+      gfx.camera.getWorldDirection(tmpDir);
+      return [{ id: 'me', pos: player.pos, alive: health.alive, dir: [tmpDir.x, tmpDir.y, tmpDir.z] },
+        ...weapons.targets.map((t, i) => ({ id: 't' + i, pos: [t.group.position.x, t.group.position.y, t.group.position.z], alive: !!t.alive && t.group.visible !== false }))];
+    },
+    hooks: {
+      damage: (id, amount, ownerId, kind) => {
+        if (id === 'me') { damagePlayer(amount, last); return; }
+        const t = weapons.targets[+id.slice(1)]; if (!t) return;
+        const res = t.takeDamage(amount, { source: me, weapon: kind, now: last });
+        hooks.onHit({ target: t, point: [t.group.position.x, t.group.position.y + 1, t.group.position.z], damage: res.dealt ?? amount, head: false, killed: !!res.killed });
+      },
+      impulse: (id, v) => { if (id === 'me') player.addImpulse(v); },
+      flash: (id, s) => { if (id === 'me') hud.blind(s); },
+      boom: (b) => { gren.boom(b); sfx.boom(b.kind, 1 - Math.hypot(b.pos[0] - player.pos[0], b.pos[2] - player.pos[2]) / 45); },
+    },
+  });
   let healLeft = 0, healRate = 0;      // Med Kit (offline modes): HP still to restore, per second
   const weapons = new WeaponManager({ world: arena.world, targets: dummies, owner: me, hooks });
   weapons.setLoadout(DEFAULT_LOADOUT, performance.now() / 1000);
@@ -119,7 +153,6 @@ try {
   // Until M4-M6 all three modes load the same practice arena (labelled honestly on screen).
   const profile = loadProfile();
   const lobbyScene = new THREE.Scene();
-  const matchScene = gfx.scene;
   const lobby = buildLobby(lobbyScene, { loadout: profile.loadout, username: profile.username, stats: profile.stats });
   const MODES = {
     deathmatch: { name: 'DEATHMATCH', note: 'stand-in targets (no AI) until multiplayer in M7' },
@@ -288,7 +321,7 @@ try {
 
   function enterLobby() {
     stopOnline();
-    mode = 'lobby'; nearSpot = null; dead = false; deathT = 0;
+    mode = 'lobby'; nearSpot = null; dead = false; deathT = 0; gren.clear(); grenadeSim.clear(); player.cancelGrapple?.();
     dm = null; gg = null; dmFrozen = false; dmKills = 0; dmHud.show(false); dmBots.forEach((b) => { b.group.visible = false; }); dummies.forEach((d) => { d.group.visible = true; });
     loadoutOpen = false; document.body.classList.remove('loadout-open');
     gfx.scene = lobbyScene; lobbyScene.add(gfx.camera);
@@ -329,7 +362,7 @@ try {
 
   function stopOnline() {
     if (net) net.close();
-    net = null; onlineState = null; netGen++; remote.clear(); remote.targets.length = 0; pickupVis.clear(); hud.setArmor(0);
+    net = null; onlineState = null; netGen++; remote.clear(); remote.targets.length = 0; pickupVis.clear(); hud.setArmor(0); gren.clear(); grenadeSim.clear();
   }
 
   function startOnline(now, which = 'deathmatch') {
@@ -390,7 +423,10 @@ try {
       else if (e.type === 'seriesOver') { netNotice = `MATCH OVER - ${seriesWinner ?? 'SOMEONE'} REACHED 3 WINS`; enterLobby(); netNoticeUntil = last + 5; }
       // (kills / wins / XP are recorded by the server, which sends a 'profile' message with the new totals)
     });
-    n.on('snap', (m) => { onlineState = m.state; dmFrozen = m.state.phase === 'countdown' || m.state.phase === 'waiting'; remote.sync(m.state.phase === 'waiting' ? [] : m.players, n.id); });
+    n.on('boom', (m) => { gren.boom(m); sfx.boom(m.kind, 1 - Math.hypot(m.pos[0] - player.pos[0], m.pos[2] - player.pos[2]) / 45); });
+    n.on('impulse', (m) => player.addImpulse(m.v));
+    n.on('flash', (m) => hud.blind(m.s));
+    n.on('snap', (m) => { gren.syncProjectiles(m.gr || []); onlineState = m.state; dmFrozen = m.state.phase === 'countdown' || m.state.phase === 'waiting'; remote.sync(m.state.phase === 'waiting' ? [] : m.players, n.id); });
     n.on('close', () => {
       if (mode !== 'match' || net !== n) return;
       netNotice = 'DISCONNECTED FROM SERVER'; netNoticeUntil = last + 4;
@@ -478,7 +514,7 @@ try {
   }
 
   function die(now) {
-    dead = true; deathAt = now; deathT = 0; healLeft = 0;
+    dead = true; deathAt = now; deathT = 0; healLeft = 0; hud.blindT = 0;
     sfx.death();
     if (net) { netMode === 'gungame' ? hud.setDead(true, RESPAWN_SECONDS) : hud.setDead(true, 0, 'Spectating until the round ends'); }
     else if (gg) { profile.stats.deaths++; saveProfile(profile); gg.recordKill(null, ME_ID); hud.setDead(true, RESPAWN_SECONDS); }
@@ -628,6 +664,11 @@ try {
     if (Math.abs(gfx.camera.fov - targetFov) > 0.01) { gfx.camera.fov = targetFov; gfx.camera.updateProjectionMatrix(); }
 
     if (!dm && !gg && !net && mode === 'match') sandboxPanel(now);
+
+    // ---- grenades and the grappling hook rope ----
+    if (mode === 'match' && !net) { grenadeSim.update(dt, now); gren.syncProjectiles(grenadeSim.list()); }
+    gren.update(dt);
+    if (player.grapple) { const hand = new THREE.Vector3(0.22, -0.22, -0.45); gfx.camera.localToWorld(hand); gren.setRope([hand.x, hand.y, hand.z], player.grapple.anchor); } else gren.setRope(null, null);
 
     // ---- online deathmatch ----
     if (net) {
