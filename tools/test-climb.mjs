@@ -6,8 +6,8 @@ const S = []; // surfaces {x0,x1,z0,z1,top,name}
 for (const b of world.boxes) {
   if (b.tag === 'ramp-skirt') continue;
   const w = b.max[0] - b.min[0], d = b.max[2] - b.min[2];
-  if (b.max[1] <= 0.05 && w > 100) { S.push({ x0: b.min[0], x1: b.max[0], z0: b.min[2], z1: b.max[2], top: 0, ground: true }); continue; }
-  if (w > 100 || d > 100) continue;                                 // perimeter walls
+  if (b.min[1] < -0.5) { S.push({ x0: b.min[0], x1: b.max[0], z0: b.min[2], z1: b.max[2], top: 0, ground: true }); continue; }
+  if (b.max[1] >= 7.9) continue;                                    // perimeter walls
   S.push({ x0: b.min[0], x1: b.max[0], z0: b.min[2], z1: b.max[2], top: b.max[1], tiny: w < 1.0 && d < 1.0 });
 }
 const ramps = [];

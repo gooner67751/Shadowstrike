@@ -30,7 +30,7 @@ ok(spots.every((s) => arena.spawns.every((a) => Math.hypot(a.x - s.x, a.z - s.z)
 }
 
 // server
-const mk = (seq) => { let i = 0; const rng = seq ? () => seq[i++ % seq.length] : Math.random; return new GameRoom({ world: arena.world, spawns: arena.spawns, rng, dm: { minPlayers: 2, countdown: 0.1 } }); };
+const mk = (seq) => { let i = 0; const rng = seq ? () => seq[i++ % seq.length] : Math.random; return new GameRoom({ world: arena.world, spawns: arena.spawns, half: arena.half, rng, dm: { minPlayers: 2, countdown: 0.1 } }); };
 const mkConn = () => ({ msgs: [], send(t) { this.msgs.push(JSON.parse(t)); } });
 const run = (room, n) => { for (let i = 0; i < n; i++) room.tick(1 / 30); };
 { const room = mk(); const ca = mkConn(), cb = mkConn();
@@ -57,10 +57,10 @@ const run = (room, n) => { for (let i = 0; i < n; i++) room.tick(1 / 30); };
 { const hits = (armor, rolls) => {
     const room = mk(rolls); const ca = mkConn(), cb = mkConn();
     const A = room.join(ca, { name: 'A', loadout: { primary: 'assault_rifle', secondary: 'pistol' } }), B = room.join(cb, { name: 'B', loadout: { primary: 'smg', secondary: 'pistol' } });
-    run(room, 20); A.pos = [0, 0.1, 57]; B.pos = [0, 0.1, 50]; B.armor = armor;
+    run(room, 20); A.pos = [0, 0.1, 34]; B.pos = [0, 0.1, 27]; B.armor = armor;
     room.rng = () => rolls[0];
     const d = [0, (B.pos[1] + 1.0) - (A.pos[1] + 1.65), -7]; const l = Math.hypot(...d);
-    room.message(A.id, { t: 'in', x: 0, y: 0.1, z: 57, yaw: 0, pitch: 0, dir: d.map((v) => v / l), trig: true, ads: true }); run(room, 3);
+    room.message(A.id, { t: 'in', x: 0, y: 0.1, z: 34, yaw: 0, pitch: 0, dir: d.map((v) => v / l), trig: true, ads: true }); run(room, 3);
     return { dealt: 250 - B.hp, msg: ca.msgs.find((m) => m.t === 'hit') };
   };
   const none = hits(0, [0.0]), lucky = hits(5, [0.0]), unlucky = hits(5, [0.999]);

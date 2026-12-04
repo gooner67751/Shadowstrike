@@ -3,8 +3,8 @@
 
 export const MAX_HP = 250;
 export const PICKUPS = {
-  ammo:  { amount: 20, count: 5, respawn: 40, label: 'AMMO' },
-  armor: { count: 3, respawn: 90, label: 'ARMOR', max: 5, evadeEach: 0.08 },   // each piece: 8% chance a bullet only does half damage
+  ammo:  { amount: 20, count: 3, respawn: 40, label: 'AMMO' },
+  armor: { count: 2, respawn: 90, label: 'ARMOR', max: 5, evadeEach: 0.08 },   // each piece: 8% chance a bullet only does half damage
 };
 export const PICKUP_RADIUS = 1.3;
 
@@ -12,7 +12,7 @@ export const PICKUP_RADIUS = 1.3;
 export const evadeChance = (pieces) => Math.min(PICKUPS.armor.max, Math.max(0, pieces)) * PICKUPS.armor.evadeEach;
 
 /** Candidate spots: open, flat ground away from walls/buildings, on a coarse grid. Deterministic. */
-export function findPickupSpots(world, avoid = [], { step = 4, edge = 54, clear = 1.1 } = {}) {
+export function findPickupSpots(world, avoid = [], { step = 3, edge = 34, clear = 1.1 } = {}) {
   const spots = [];
   for (let z = -edge; z <= edge; z += step) for (let x = -edge; x <= edge; x += step) {
     if (world.overlaps([x, 0.05, z], clear + 0.3, 1.7)) continue;

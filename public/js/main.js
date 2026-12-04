@@ -63,7 +63,8 @@ try {
   // ---------------------------------------------------------------- combat wiring
   const muzzleCam = new THREE.Vector3(), muzzleWorld = new THREE.Vector3(), tmpDir = new THREE.Vector3();
   const hooks = {
-    onShot: ({ def, rays, adsT }) => {
+    onShot: ({ def, rays, adsT, push }) => {
+      if (push > 0) { gfx.camera.getWorldDirection(tmpDir); player.addPush([tmpDir.x, tmpDir.y, tmpDir.z], push); }
       vm.getMuzzleCameraPos(muzzleCam);
       muzzleWorld.copy(muzzleCam);
       gfx.camera.localToWorld(muzzleWorld);

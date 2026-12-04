@@ -54,12 +54,12 @@ class ServerPlayer {
 
 export class GameRoom {
   /** @param {{world:object, spawns:{x,y,z,yaw}[], mode?:'deathmatch'|'gungame', rng?:()=>number, dm?:object}} o */
-  constructor({ world, spawns, mode = 'deathmatch', rng = Math.random, dm = {}, store = null }) {
+  constructor({ world, spawns, half = 37, mode = 'deathmatch', rng = Math.random, dm = {}, store = null }) {
     this.store = store;           // ProfileStore (server-side saved profiles) or null
     this.mode = mode; this.gg = mode === 'gungame'; this.cfg = { minPlayers: ROOM_MIN_PLAYERS, ...dm };
     this.world = world; this.spawns = spawns; this.rng = rng;
     this.dm = this._newRules();      // the shared rules object (Deathmatch or GunGame)
-    this.pickups = new Pickups({ spots: findPickupSpots(this.world, this.spawns), rng: this.rng });
+    this.pickups = new Pickups({ spots: findPickupSpots(this.world, this.spawns, { edge: half - 3 }), rng: this.rng });
     this.players = new Map();
     this.time = 0; this.nextId = 1; this.tickNo = 0;
   }

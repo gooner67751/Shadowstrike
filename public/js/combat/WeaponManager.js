@@ -196,10 +196,10 @@ export class WeaponManager {
     }
 
     // Recoil & bloom for the *next* shot (this shot already used the current aim)
-    this.recoil.kick(def, this.adsT);
+    const push = this.recoil.kick(def, this.adsT);
     this.bloom = Math.min(def.spread.max, this.bloom + def.spread.perShot);
 
-    this.hooks.onShot?.({ def, origin: aim.origin, rays, time: t, adsT: this.adsT, spread: this.spreadDeg(ps) });
+    this.hooks.onShot?.({ def, origin: aim.origin, rays, time: t, adsT: this.adsT, push, spread: this.spreadDeg(ps) });
     for (const r of results) this.hooks.onHit?.(r);
   }
 

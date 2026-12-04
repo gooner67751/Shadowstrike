@@ -4,8 +4,8 @@
 
 export const MV = {
   halfW: 0.3, hStand: 1.8, hCrouch: 1.15,
-  maxSpeed: 9.5,          // sprint is 8.2 m/s; the margin covers weapon speed bonuses and network jitter
-  maxSpeedCrouch: 3.8,    // crouch walk is 2.8 m/s
+  maxSpeed: 10.5,         // sprint is 8.2 m/s; the margin covers weapon speed bonuses and network jitter
+  maxSpeedCrouch: 6.5,    // crouch walk is 2.8 m/s
   jumpSpeed: 8.0, gravity: 24,
   tol: 0.55,              // vertical tolerance (step-ups, message timing)
   groundEps: 0.12,

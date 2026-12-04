@@ -30,10 +30,10 @@ function replay(start, yaw, script, { jitter = true, seed = 7 } = {}) {
 const yawFor = (wx, wz) => Math.atan2(-wx, -wz);
 
 // legit play
-ok(replay([0, 0.1, 57], 0, [{ t: 4, f: 1, sprint: true }]).length === 0, 'sprinting in a straight line is accepted');
-ok(replay([0, 0.1, 57], 0, [{ t: 6, f: 1, jump: true, sprint: true }]).length === 0, 'bunny-hopping / jumping while sprinting is accepted');
-ok(replay([0, 0.1, 57], 0, [{ t: 2, f: 1, sprint: true }, { t: 1.5, f: 1, crouch: true }, { t: 2, f: 1, sprint: true }]).length === 0, 'sprint -> crouch -> sprint is accepted');
-ok(replay([0, 0.1, 57], 0, [{ t: 3, f: 1, r: 1, yaw: 0.7 }, { t: 3, f: 1, r: -1, yaw: 2.2 }, { t: 3, f: -1, yaw: 4 }]).length === 0, 'strafing and turning is accepted');
+ok(replay([0, 0.1, 34], 0, [{ t: 4, f: 1, sprint: true }]).length === 0, 'sprinting in a straight line is accepted');
+ok(replay([0, 0.1, 34], 0, [{ t: 6, f: 1, jump: true, sprint: true }]).length === 0, 'bunny-hopping / jumping while sprinting is accepted');
+ok(replay([0, 0.1, 34], 0, [{ t: 2, f: 1, sprint: true }, { t: 1.5, f: 1, crouch: true }, { t: 2, f: 1, sprint: true }]).length === 0, 'sprint -> crouch -> sprint is accepted');
+ok(replay([0, 0.1, 34], 0, [{ t: 3, f: 1, r: 1, yaw: 0.7 }, { t: 3, f: 1, r: -1, yaw: 2.2 }, { t: 3, f: -1, yaw: 4 }]).length === 0, 'strafing and turning is accepted');
 // climb every ramp, then run off the top and fall
 world.ramps.forEach((r, i) => {
   const cc = (r.cMin + r.cMax) / 2, lo = r.sign > 0 ? r.aMin : r.aMax;
@@ -43,24 +43,24 @@ world.ramps.forEach((r, i) => {
   ok(rej.length === 0, `ramp ${i}: climbing, running off and falling is accepted (${rej.slice(0, 3).join(' ')})`);
 });
 // random walks all over the arena
-{ let bad = 0; for (let n = 0; n < 30; n++) { let sx = (n * 37 % 100) - 50, sz = (n * 53 % 100) - 50; for (let g = 0; g < 40 && world.overlaps([sx, 0.1, sz], 0.5, 1.8); g++) { sx += 1.7; if (sx > 55) sx = -55; } const script = [];
+{ let bad = 0; for (let n = 0; n < 30; n++) { let sx = (n * 37 % 64) - 32, sz = (n * 53 % 64) - 32; for (let g = 0; g < 40 && world.overlaps([sx, 0.1, sz], 0.5, 1.8); g++) { sx += 1.7; if (sx > 33) sx = -33; } const script = [];
     for (let k = 0; k < 8; k++) script.push({ t: 1.2, f: 1, sprint: k % 2 === 0, jump: k % 3 === 0, yaw: n + k * 1.3, crouch: k === 5 });
     const rj = replay([sx, 0.1, sz], 0, script, { seed: n + 1 }); if (rj.length) console.log(n, sx, sz, rj.slice(0,3).join(" ")); bad += rj.length; }
   ok(bad === 0, `30 random runs around the arena: 0 false rejections (${bad})`); }
 
 // cheats
-const V = () => { const v = new MoveValidator(world); v.reset([0, 0.1, 57]); return v; };
-{ const v = V(); ok(!v.check([0, 0.1, 40], 0.033, false).ok, 'teleport rejected'); }
-{ const v = V(); let acc = 0; for (let i = 0; i < 60; i++) if (!v.check([0, 0.1, 57 - 0.5 * (i + 1) * 1], 0.033, false).ok) acc++; ok(acc > 40, 'speed hack (30 m/s) mostly rejected'); }
-{ const v = V(); let bad = 0, z = 57; for (let i = 0; i < 90; i++) { const r = v.check([0, 0.1, z - 0.3], 0.033, true); if (r.ok) z -= 0.3; else bad++; } ok(bad > 60, 'running at full speed while claiming to crouch is rejected'); }
-{ const v = new MoveValidator(world); v.reset([0, 0.1, -50.0]); const wall = world.boxes.find((b) => b.min[2] < -50 && b.max[2] > -51 && b.max[1] > 5 && b.tag === 'solid' && b.max[0] - b.min[0] > 100) || null;
+const V = () => { const v = new MoveValidator(world); v.reset([0, 0.1, 34]); return v; };
+{ const v = V(); ok(!v.check([0, 0.1, 10], 0.033, false).ok, 'teleport rejected'); }
+{ const v = V(); let acc = 0; for (let i = 0; i < 60; i++) if (!v.check([0, 0.1, 34 - 0.5 * (i + 1) * 1], 0.033, false).ok) acc++; ok(acc > 40, 'speed hack (30 m/s) mostly rejected'); }
+{ const v = V(); let bad = 0, z = 57; for (let i = 0; i < 200; i++) { const r = v.check([0, 0.1, z - 0.3], 0.033, true); if (r.ok) z -= 0.3; else bad++; } ok(bad > 120, 'running at full speed while claiming to crouch is rejected'); }
+{ const v = new MoveValidator(world); v.reset([0, 0.1, -30.0]); const wall = world.boxes.find((b) => b.min[2] < -50 && b.max[2] > -51 && b.max[1] > 5 && b.tag === 'solid' && b.max[0] - b.min[0] > 100) || null;
   // outer wall at z=-60.5..-59.5: walk into it
-  const v2 = new MoveValidator(world); v2.reset([0, 0.1, -58.6]); let res = v2.check([0, 0.1, -59.3], 0.1, false); ok(!res.ok && res.reason === 'wall', 'walking into the arena wall is rejected'); }
-{ const v = new MoveValidator(world); v.reset([0, 0.1, -58.6]); const res = v.check([0, 0.1, -62], 0.1, false); ok(!res.ok, 'tunnelling through the outer wall is rejected'); }
-{ const v = V(); const r = v.check([0, -0.6, 57], 0.033, false); ok(!r.ok, 'sinking into the floor is rejected'); }
-{ const v = V(); let rej = 0; for (let i = 0; i < 40; i++) { const r = v.check([0, 0.1 + 0.2 * (i + 1), 57], 0.033, false); if (!r.ok) rej++; } ok(rej > 20, 'flying straight up is rejected'); }
-{ const v = V(); let t = 0, rej = 0; for (let i = 0; i < 60; i++) { t += 0.033; const y = 0.1 + Math.max(0, 8 * Math.min(t, 0.33) - 12 * Math.min(t, 0.33) ** 2) + 1.2; const r = v.check([0, y, 57], 0.033, false); if (!r.ok) rej++; } ok(rej > 20, 'hovering at jump height is rejected (a jump must come back down)'); }
-{ const v = V(); const first = v.check([0, 0.1, 56.7], 0.033, false); ok(first.ok, 'a normal step is accepted'); }
+  const v2 = new MoveValidator(world); v2.reset([0, 0.1, -35.6]); let res = v2.check([0, 0.1, -36.8], 0.1, false); ok(!res.ok && res.reason === 'wall', 'walking into the arena wall is rejected'); }
+{ const v = new MoveValidator(world); v.reset([0, 0.1, -35.6]); const res = v.check([0, 0.1, -40], 0.1, false); ok(!res.ok, 'tunnelling through the outer wall is rejected'); }
+{ const v = V(); const r = v.check([0, -0.6, 34], 0.033, false); ok(!r.ok, 'sinking into the floor is rejected'); }
+{ const v = V(); let rej = 0; for (let i = 0; i < 40; i++) { const r = v.check([0, 0.1 + 0.2 * (i + 1), 34], 0.033, false); if (!r.ok) rej++; } ok(rej > 20, 'flying straight up is rejected'); }
+{ const v = V(); let t = 0, rej = 0; for (let i = 0; i < 60; i++) { t += 0.033; const y = 0.1 + Math.max(0, 8 * Math.min(t, 0.33) - 12 * Math.min(t, 0.33) ** 2) + 1.2; const r = v.check([0, y, 34], 0.033, false); if (!r.ok) rej++; } ok(rej > 20, 'hovering at jump height is rejected (a jump must come back down)'); }
+{ const v = V(); const first = v.check([0, 0.1, 33.7], 0.033, false); ok(first.ok, 'a normal step is accepted'); }
 { // under a ramp from the back: inside the (now solid) back wall
   const r = world.ramps[0]; const hi = r.sign > 0 ? r.aMax : r.aMin; const [x, z] = r.axis === 0 ? [hi + r.sign * 0.3, 0] : [0, hi + r.sign * 0.3];
   const v = new MoveValidator(world); v.reset(r.axis === 0 ? [hi + r.sign * 1.5, 0, 0] : [0, 0, hi + r.sign * 1.5]); const res = v.check([x, 0, z], 0.1, false); ok(!res.ok && res.reason === 'wall', 'moving into the back of a ramp is rejected'); }

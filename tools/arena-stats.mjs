@@ -2,13 +2,14 @@
 import { buildArenaForCompare } from './_cmp.mjs';
 const world = await buildArenaForCompare();
 const spawns = JSON.parse((await import('node:fs')).readFileSync(new URL('../shared/arenaWorld.json', import.meta.url))).dmSpawns;
-const N = 120, cell = 1, o = -60;
+const data = JSON.parse((await import('node:fs')).readFileSync(new URL('../shared/arenaWorld.json', import.meta.url)));
+const HALF = data.half, N = HALF * 2 + 2, cell = 1, o = -HALF - 1;
 let blocked = 0, total = 0; const free = new Uint8Array(N * N);
 for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
   const x = o + i + 0.5, z = o + j + 0.5;
   const solid = world.overlaps([x, 0.05, z], 0.3, 1.7);        // a player standing here would be stuck
   free[i * N + j] = solid ? 0 : 1;
-  if (Math.abs(x) < 59 && Math.abs(z) < 59) { total++; if (world.boxes.some((b) => b.max[1] > 0.5 && b.tag !== 'ramp-skirt' && x > b.min[0] && x < b.max[0] && z > b.min[2] && z < b.max[2] && b.max[0] - b.min[0] < 100)) blocked++; }
+  if (Math.abs(x) < HALF && Math.abs(z) < HALF) { total++; if (world.boxes.some((b) => b.max[1] > 0.5 && b.tag !== 'ramp-skirt' && x > b.min[0] && x < b.max[0] && z > b.min[2] && z < b.max[2] && b.max[0] - b.min[0] < 100)) blocked++; }
 }
 const idx = (x, z) => Math.floor(x - o) * N + Math.floor(z - o);
 const seen = new Uint8Array(N * N); const st = [idx(spawns[0].x, spawns[0].z)]; seen[st[0]] = 1;

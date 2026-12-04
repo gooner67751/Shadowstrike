@@ -56,14 +56,14 @@ const mkTarget = (x, z) => ({ hp: 100, get alive() { return this.hp > 0; }, getH
   const place = (p, x, z) => { p.pos = [x, 0.1, z]; p.budget = 6; };
   const input = (p, o) => room.message(p.id, { t: 'in', x: p.pos[0], y: p.pos[1], z: p.pos[2], yaw: 0, pitch: 0, dir: [0, 0, -1], slot: 3, ...o });
   const run = (n) => { for (let i = 0; i < n; i++) room.tick(1 / 30); };
-  place(A, 0, 57); place(B, 0, 55);            // 2 m apart, open lane; eye heights differ slightly, aim at chest
+  place(A, 0, 34); place(B, 0, 32);            // 2 m apart, open lane; eye heights differ slightly, aim at chest
   const toB = () => { const d = [0, (B.pos[1] + 1.0) - (A.pos[1] + 1.65), -2]; const l = Math.hypot(...d); return d.map((v) => v / l); };
   input(A, { trig: false, dir: toB() }); run(14);   // equip slot 3
   input(A, { trig: true, dir: toB() }); run(2); input(A, { trig: false, dir: toB() }); run(2);
   ok(B.hp === 195, `server: one knife stab = 55 damage (hp ${B.hp})`);
   ok(A.slots[3].mag === 1, 'server: knife keeps its charge');
   // too far: 4 m
-  place(B, 0, 53); const hp0 = B.hp; input(A, { trig: true, dir: [0, 0, -1] }); run(2); input(A, { trig: false }); run(20);
+  place(B, 0, 30); const hp0 = B.hp; input(A, { trig: true, dir: [0, 0, -1] }); run(2); input(A, { trig: false }); run(20);
   ok(B.hp === hp0, 'server: knife has no reach beyond ~2.4 m');
   // B heals
   place(B, 30, 30); input(B, { slot: 3, trig: false }); run(20); input(B, { slot: 3, trig: true }); run(2); input(B, { slot: 3, trig: false });

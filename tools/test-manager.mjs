@@ -4,6 +4,7 @@ import { Recoil } from '../public/js/combat/Recoil.js';
 import { Health } from '../public/js/combat/Health.js';
 import { getWeapon, WEAPON_LIST } from '../shared/weapons.js';
 import { CollisionWorld } from '../public/js/world/Collision.js';
+import { PlayerController } from '../public/js/player/PlayerController.js';
 
 let fail = 0, pass = 0;
 const ok = (c, m) => { if (c) pass++; else { fail++; console.log('FAIL ' + m); } };
@@ -98,23 +99,25 @@ const aimAt = (y = 1.0) => ({ origin: [0, y, 0], dir: [0, 0, -1] });
   t = run(m, t, 0.7, idleIntent, aimAt());
   once(m, t, { ...idleIntent, wheel: 1 }, aimAt()); ok(m.slot === 2, 'mouse wheel cycles weapons');
 }
-// 7. Recoil: kick, mouse compensation, recovery
-{ const r = new Recoil(), ar = getWeapon('assault_rifle'); r.kick(ar, 0, () => 0.5);
-  ok(r.pitch > 0, 'recoil kicks the view up');
-  const before = r.pitch; const rem = r.compensate(-before * 0.5, 0);
-  ok(near(r.pitch, before * 0.5, 1e-9) && near(rem.dPitch, 0, 1e-9), 'pulling down consumes recoil instead of moving your base aim');
-  const rem2 = r.compensate(-before, 0); ok(r.pitch === 0 && near(rem2.dPitch, -before * 0.5, 1e-9), 'extra pull beyond recoil goes to your aim');
-  r.kick(ar, 0, () => 0.5); r.update(0.5, ar); r.update(0.5, ar); r.update(1, ar); ok(r.pitch < 1e-3, 'recoil recovers on its own');
-  const r2 = new Recoil(); r2.yaw = 0.01; const out = r2.compensate(0, -0.004); ok(near(r2.yaw, 0.006, 1e-9) && near(out.dYaw, 0, 1e-9), 'horizontal recoil can be countered');
-  const r3 = new Recoil(); r3.yaw = 0.01; const o3 = r3.compensate(0, 0.004); ok(r3.yaw === 0.01 && o3.dYaw === 0.004, 'moving WITH the recoil does not consume it');
-  // per-weapon recoil differs
-  const k = (id) => { const rr = new Recoil(); rr.kick(getWeapon(id), 0, () => 0.5); return rr.pitch; };
-  ok(k('sniper') > k('assault_rifle') * 3 && k('smg') < k('assault_rifle'), 'weapons recoil differently');
-  const a = new Recoil(), b = new Recoil(); a.kick(ar, 0); b.kick(ar, 1); ok(b.pitch < a.pitch, 'ADS reduces recoil');
+// 7. Recoil: the view never climbs; shooting pushes you backwards instead (more for heavy weapons, less when aiming)
+{ const ar = getWeapon('assault_rifle'); const r = new Recoil(); const push = r.kick(ar, 0);
+  ok(r.pitch === 0 && r.yaw === 0, 'the view does not climb or wobble');
+  ok(push > 0 && push <= 3.2, `a shot pushes the shooter back (${push.toFixed(2)} m/s)`);
+  const k = (id, ads = 0) => new Recoil().kick(getWeapon(id), ads);
+  ok(k('shotgun') > k('assault_rifle') * 2 && k('sniper') > k('assault_rifle') * 2 && k('smg') < k('assault_rifle'), 'heavier weapons push harder (shotgun, sniper > rifle > SMG)');
+  ok(k('assault_rifle', 1) < k('assault_rifle', 0), 'aiming down sights reduces the push');
+  const r2 = new Recoil(); r2.yaw = 0.01; const out = r2.compensate(0, -0.004); ok(near(r2.yaw, 0.006, 1e-9) && near(out.dYaw, 0, 1e-9), 'view compensation still works');
+  // the player really moves back
+  const P = new PlayerController(new CollisionWorld()); P.world.addBox([-50, -1, -50], [50, 0, 50]); P.spawn(0, 0.1, 0, 0);
+  for (let i = 0; i < 20; i++) P.update(0.016, {});
+  P.addPush([0, 0, -1], k('shotgun')); for (let i = 0; i < 60; i++) P.update(0.016, {});
+  ok(P.pos[2] > 0.15 && Math.abs(P.pos[0]) < 1e-6, `shooting forward (-z) pushes you back (+z): moved ${P.pos[2].toFixed(2)} m`);
+  const Q = new PlayerController(P.world); Q.spawn(0, 0.1, 0, 0); for (let i = 0; i < 20; i++) Q.update(0.016, {}); Q.addPush([0, 0, -1], k('assault_rifle')); for (let i = 0; i < 60; i++) Q.update(0.016, {});
+  ok(P.pos[2] > Q.pos[2] * 2, 'shotgun shoves further than a rifle');
 }
 // 8. A small random spread: well below the original values, widens when moving/jumping, tight when aiming
 { const { m } = mk(); const hip = m.spreadDeg(grounded), orig = m.current.def.spread.hip;
-  ok(hip > 0 && hip < orig * 0.5, `hip spread is small (${hip.toFixed(2)} vs original ${orig})`);
+  ok(hip > 0 && hip < orig * 0.7, `hip spread is below the original (${hip.toFixed(2)} vs original ${orig})`);
   ok(m.spreadDeg({ ...grounded, speedRatio: 1 }) > hip, 'moving widens spread'); ok(m.spreadDeg({ ...grounded, onGround: false }) > hip, 'jumping widens spread');
   ok(m.spreadDeg({ ...grounded, crouching: true }) < hip, 'crouching tightens spread');
   m.adsT = 1; ok(m.spreadDeg(grounded) < hip * 0.3, 'ADS is nearly pinpoint');

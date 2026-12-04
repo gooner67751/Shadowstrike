@@ -74,7 +74,7 @@ export function pelletOffsets(n) {
 }
 
 /** Share of each weapon's original spread that is still applied: a small, fair amount of randomness. */
-export const SPREAD_SCALE = 0.4;
+export const SPREAD_SCALE = 0.55;
 
 /** Random cone half-angle (degrees) for the current state. Same formula on client (crosshair) and server (real shots). */
 export function spreadFor(def, { ads = 0, bloom = 0, speedRatio = 0, onGround = true, crouching = false } = {}) {

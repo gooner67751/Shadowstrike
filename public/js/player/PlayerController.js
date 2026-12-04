@@ -33,6 +33,7 @@ export class PlayerController {
     this.sprinting = false;
     this.height = PLAYER.heightStand;
     this.eye = PLAYER.eyeStand;  // smoothed eye height
+    this.push = [0, 0];     // weapon push-back velocity (x, z)
     this.bobTime = 0;
     this.bobAmount = 0;
     this.camOffset = 0;   // smooths instant step-ups (camera eases instead of snapping)
@@ -47,7 +48,7 @@ export class PlayerController {
     this.crouching = false;
     this.height = PLAYER.heightStand;
     this.eye = PLAYER.eyeStand;
-    this.camOffset = 0;
+    this.push = [0, 0]; this.camOffset = 0;
   }
 
   get speed() { return Math.hypot(this.vel[0], this.vel[2]); }
@@ -126,7 +127,10 @@ export class PlayerController {
     if (this.vel[1] < -PLAYER.maxFall) this.vel[1] = -PLAYER.maxFall;
 
     // --- Move with collision ---
-    const delta = [this.vel[0] * dt, this.vel[1] * dt, this.vel[2] * dt];
+    // Weapon push-back (extra velocity from shooting) fades quickly; it moves you through the same collision code
+    const pk = Math.exp(-dt * 9);
+    const delta = [(this.vel[0] + this.push[0]) * dt, this.vel[1] * dt, (this.vel[2] + this.push[1]) * dt];
+    this.push[0] *= pk; this.push[1] *= pk;
     const before = [this.pos[0], this.pos[2]];
     const r = this.world.moveBox(this.pos, PLAYER.halfWidth, this.height, delta, {
       stepHeight: PLAYER.stepHeight,
@@ -176,3 +180,10 @@ export class PlayerController {
     camera.rotation.set(pitch, this.yaw + (ex.yaw || 0), bobX * 0.15 + (ex.roll || 0), 'YXZ');
   }
 }
+
+/** Shooting shoves you backwards (away from where you aim). dir = aim direction; amount in m/s. */
+PlayerController.prototype.addPush = function (dir, amount) {
+  const l = Math.hypot(dir[0], dir[2]); if (l < 1e-6) return;
+  this.push[0] -= dir[0] / l * amount; this.push[1] -= dir[2] / l * amount;
+  const m = Math.hypot(this.push[0], this.push[1]); if (m > 3.5) { this.push[0] *= 3.5 / m; this.push[1] *= 3.5 / m; }
+};

@@ -12,6 +12,7 @@ const data = {
   boxes: a.world.boxes.map((b) => ({ min: b.min, max: b.max, tag: b.tag })),
   ramps: a.world.ramps,
   dmSpawns: a.dmSpawns,
+  half: a.half,
 };
 const out = JSON.stringify(data);
 const file = new URL('../shared/arenaWorld.json', import.meta.url);

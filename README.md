@@ -125,3 +125,12 @@ A Render service's `*.onrender.com` name is fixed when the service is created. T
 - Online matches scatter **5 ammo crates** (+20 ammo for the gun in your hands) and **3 armor pieces** at random open spots. Walk over one to take it. Taken ones come back later somewhere else (crates after 40 s, armor after 90 s) and everything is re-scattered each round.
 - **Armor:** up to 5 pieces, lost when you die. Each piece gives a 8% chance that a bullet hitting you only does half damage (max 40%).
 - All of it is decided by the server. Tunables live in `shared/pickups.js`.
+
+## Recoil = push-back
+The view never climbs. Each shot pushes you backwards a bit instead (shotgun and sniper hardest, SMG lightest; less when aiming down sights). Random spread is 55% of the original values (`SPREAD_SCALE` in `shared/combat.js`).
+
+## Compact map, push-back instead of recoil climb
+- The arena is now 74 x 74 m (about 3/8 of the old floor area) with roughly half as many obstacles, each bigger. Every obstacle can be stood on (ramps, 1 m steps, or jumpable height). Size is one constant: `ARENA_HALF` in `public/js/world/TestArena.js`.
+- Shooting no longer lifts the crosshair. Instead each shot pushes you backwards a little (a lot for shotgun / sniper / hand cannon, less when aiming).
+- Spread is 55% of the original (`SPREAD_SCALE` in `shared/combat.js`).
+- Pickups on the smaller map: 3 ammo crates and 2 armor pieces at a time.

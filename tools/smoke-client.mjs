@@ -105,10 +105,10 @@ ok(gl.depthClears > 0 && gl.renders >= 2 * 10, 'two-pass render (world then weap
 // movement still works with combat attached
 const z0 = P.pos[2]; key('KeyW'); run(1); key('KeyW', false);
 ok(P.pos[2] < z0 - 2, `W moves forward (z ${z0.toFixed(1)} -> ${P.pos[2].toFixed(1)})`);
-P.spawn(0, 0.1, 57, 0); run(0.5);
+P.spawn(0, 0.1, 34, 0); run(0.5);
 
 // shooting at the dummy 10 m away, hip fire then ADS
-const d0 = A.dummies[0]; ok(Math.abs(d0.position.z - 47) < 0.01, 'dummy placed 10 m ahead of the spawn point');
+const d0 = A.dummies[0]; ok(Math.abs(d0.position.z - 24) < 0.01, 'dummy placed 10 m ahead of the spawn point');
 key('ShiftLeft', true); run(0.8);
 ok(W.adsT === 1 && A.input.isDown('ShiftLeft'), 'Shift aims down sights');
 ok(Math.abs(A.player && W.current.def.ads.fov - 55) < 1e-9, 'weapon ADS fov configured');
@@ -188,7 +188,7 @@ ok(new Set(A.dmBots.map((b) => b.group.position.x + ',' + b.group.position.z)).s
 for (const b of A.dmBots) { b.takeDamage(500, { head: true, source: A.me, now: performance.now() / 1000 }); }
 // bots die via the real weapon path: aim at one and shoot
 const bot = A.dmBots[0]; bot.reset();
-P.spawn(0, 0.1, 57, 0); bot.group.position.set(0, 0.1, 49); run(0.3);   // clear lane, like the practice dummy
+P.spawn(0, 0.1, 34, 0); bot.group.position.set(0, 0.1, 26); run(0.3);   // clear lane, like the practice dummy
 W.setWeapon(1, 'assault_rifle', 0); 
 mouse(0, true); for (let i = 0; i < 20 && bot.alive; i++) { W.refillAll(); W.recoil.reset(); P.pitch = 0; run(0.25); } mouse(0, false);
 ok(!bot.alive && DM.players.get('bot1').alive === false, 'shooting a stand-in eliminates it in the round rules');
@@ -215,7 +215,7 @@ ok(GG && GG.phase === 'countdown' && A.isFrozen() && /GUN GAME/.test(els['mode-l
 ok(W.slots[1]?.def.id === 'assault_rifle' && W.slots[2] === null, 'level 1 weapon is given, secondary slot empty');
 run(3.5); ok(GG.phase === 'live' && !A.isFrozen(), 'gun game goes live');
 ok(/LEVEL 1 \/ 10/.test(els['dm-timer'].textContent), 'HUD shows your level');
-{ const gb = A.dmBots[0]; P.spawn(0, 0.1, 57, 0); gb.group.position.set(0, 0.1, 49); gb.reset();
+{ const gb = A.dmBots[0]; P.spawn(0, 0.1, 34, 0); gb.group.position.set(0, 0.1, 26); gb.reset();
   mouse(0, true); for (let i = 0; i < 20 && GG.players.get('me').level === 0; i++) { W.refillAll(); W.recoil.reset(); P.pitch = 0; run(0.25); } mouse(0, false); run(0.3); }
 ok(GG.players.get('me').level === 1 && W.slots[1].def.id === 'smg', 'a kill promotes you to the next weapon (SMG)');
 ok(W.slots[1].mag === W.slots[1].def.mag, 'new weapon comes fully loaded');
@@ -229,9 +229,9 @@ els['to-lobby']._l.click[0]({}); ok(A.getGg() === null && A.getMode() === 'lobby
 // ---------------------------------------------------------------- Sandbox (M6)
 A.enterLobby(); A.enterMatch('sandbox'); run(0.3);
 ok(document.body.classList.contains('in-sandbox') && W.infiniteReserve && els['ammo-res'].textContent.includes('\u221e'), 'sandbox: infinite ammo + panel on');
-P.spawn(0, 0.1, 57, 0); tap('KeyG'); run(0.2); ok(A.dummies.every((d) => d.path === null), 'G stops the moving dummies');
+P.spawn(0, 0.1, 34, 0); tap('KeyG'); run(0.2); ok(A.dummies.every((d) => d.path === null), 'G stops the moving dummies');
 tap('KeyG'); run(0.1); ok(A.dummies.some((d) => d.path), 'G starts them again');
-const sdum = A.dummies[0]; sdum.reset(); sdum.group.position.set(0, 0.1, 49);
+const sdum = A.dummies[0]; sdum.reset(); sdum.group.position.set(0, 0.1, 26);
 mouse(0, true); for (let i = 0; i < 80 && sdum.alive; i++) { W.recoil.reset(); P.pitch = 0; run(0.25); } mouse(0, false); run(0.3);
 ok(W.stats.shotsFired > 0 && A.sbStats.kills >= 1 && A.sbStats.lastTtk > 0 && A.sbStats.peak > 0, 'stats tracker records damage, TTK and peak DPS');
 run(0.3); ok(parseFloat(els['sb-peak'].textContent) > 0 && els['sb-kills'].textContent === String(W.stats.kills) && els['sb-last'].textContent !== '--', 'stats panel shows live numbers');
@@ -267,23 +267,23 @@ A.enterMatch('deathmatch'); ok(!document.body.classList.contains('in-sandbox') &
   const me = [...srv.room.players.values()].find((p) => p.name !== 'Bob'), bp = [...srv.room.players.values()].find((p) => p.name === 'Bob');
   const aim = (from, to) => { const d = [to[0] - from[0], to[1] + 1.0 - (from[1] + 1.65), to[2] - from[2]]; const l = Math.hypot(...d); return d.map((v) => v / l); };
   // put me at the end of the clear lane and Bob 10 m away, then Bob shoots me
-  me.pos = [0, 0.1, 57]; me.budget = 6; P.spawn(0, 0.1, 57, 0); bp.pos = [0, 0.1, 47]; bp.budget = 6;
+  me.pos = [0, 0.1, 34]; me.budget = 6; P.spawn(0, 0.1, 34, 0); bp.pos = [0, 0.1, 24]; bp.budget = 6;
   const bd = aim(bp.pos, me.pos);
-  const bobFire = () => bob.send(JSON.stringify({ t: 'in', x: 0, y: 0.1, z: 47, yaw: 0, pitch: 0, dir: bd, trig: true }));
+  const bobFire = () => bob.send(JSON.stringify({ t: 'in', x: 0, y: 0.1, z: 24, yaw: 0, pitch: 0, dir: bd, trig: true }));
   bobFire(); const iv = setInterval(bobFire, 30);
-ok(A.pickupVis.map.size === 8, 'online: ammo crates and armor pieces are drawn (' + A.pickupVis.map.size + ')');
+ok(A.pickupVis.map.size === 5, 'online: ammo crates and armor pieces are drawn (' + A.pickupVis.map.size + ')');
   ok(await until(() => A.health.hp < 250), 'server damage reaches the client (HP drops)');
   ok(parseFloat(els.vignette.style.opacity) > 0 || A.health.hp < 250, 'damage feedback shown');
   ok(await until(() => document.body.classList.contains('dead'), 6000), 'server kills the player -> eliminated screen');
-  clearInterval(iv); bob.send(JSON.stringify({ t: 'in', x: 0, y: 0.1, z: 47, yaw: 0, pitch: 0, dir: bd, trig: false }));
+  clearInterval(iv); bob.send(JSON.stringify({ t: 'in', x: 0, y: 0.1, z: 24, yaw: 0, pitch: 0, dir: bd, trig: false }));
   ok(A.profile.stats.deaths >= 1, 'death counted');
   ok(await until(() => /DEFEAT/.test(els['dm-banner'].innerHTML)), 'defeat banner from the server round result');
   ok(await until(() => A.health.alive && !document.body.classList.contains('dead') && srv.room.dm.phase === 'live', 6000), 'next round: server respawns you with full health');
   ok(els['killfeed'].children.length >= 1, 'kill feed shows the server elimination');
 
   // now I shoot Bob
-  me.pos = [0, 0.1, 57]; me.budget = 6; P.spawn(0, 0.1, 57, 0); bp.pos = [0, 0.1, 47]; bp.budget = 6;
-  await until(() => A.remote.map.size === 1 && Math.abs([...A.remote.map.values()][0].d.group.position.z - 47) < 0.3, 2000);
+  me.pos = [0, 0.1, 34]; me.budget = 6; P.spawn(0, 0.1, 34, 0); bp.pos = [0, 0.1, 24]; bp.budget = 6;
+  await until(() => A.remote.map.size === 1 && Math.abs([...A.remote.map.values()][0].d.group.position.z - 24) < 0.3, 2000);
   const kills0 = A.profile.stats.kills, wins0 = A.profile.stats.wins;
   mouse(0, true);
   ok(await until(() => { W.recoil.reset(); P.pitch = 0; W.refillAll(); return bp.hp < 250; }, 5000), 'my shots damage the other player on the server');
@@ -345,11 +345,11 @@ ok(A.pickupVis.map.size === 8, 'online: ammo crates and armor pieces are drawn (
   A.profile.loadout.utility1 = 'knife'; A.enterLobby(); A.enterMatch('sandbox'); run(0.5);
   ok(W.slots[3]?.def.id === 'knife' && els['slots'] !== undefined, 'knife is in slot 3 in a match');
   tap('Digit3'); run(0.6); ok(W.slot === 3 && els.wname.textContent === 'Knife' && els['ammo-mag'].textContent === '\u221e', 'key 3 equips the knife; HUD shows Knife / infinity');
-  const kd = A.dummies[0]; kd.reset(); P.spawn(0, 0.1, 49.9, 0); kd.group.position.set(0, 0.1, 48); run(0.3);
+  const kd = A.dummies[0]; kd.reset(); P.spawn(0, 0.1, 26.9, 0); kd.group.position.set(0, 0.1, 25); run(0.3);
   const hp0 = kd.health.hp; mouse(0, true); run(0.1); mouse(0, false); run(0.8);
   ok(kd.health.hp === hp0 - 55, `stab deals 55 damage up close (${hp0} -> ${kd.health.hp})`);
   mouse(0, true); run(0.1); mouse(0, false); run(0.5); ok(!kd.alive, 'second stab kills the dummy');
-  P.spawn(0, 0.1, 57, 0); const kd2 = A.dummies[1]; kd2.reset(); kd2.group.position.set(0, 0.1, 53); run(0.3);
+  P.spawn(0, 0.1, 34, 0); const kd2 = A.dummies[1]; kd2.reset(); kd2.group.position.set(0, 0.1, 30); run(0.3);
   const hp1 = kd2.health.hp; mouse(0, true); run(0.1); mouse(0, false); run(0.6); ok(kd2.health.hp === hp1, 'knife cannot reach a target 4 m away');
   // med kit
   A.profile.loadout.utility1 = 'med_kit'; A.enterLobby(); A.enterMatch('sandbox'); run(0.5);

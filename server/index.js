@@ -95,8 +95,8 @@ export function startGame(port = PORT, { profileFile, ...opts } = {}) {
   // Saved profiles: data/profiles.json (or $PROFILE_FILE). Pass profileFile:null for memory only (tests).
   const store = new ProfileStore(profileFile === undefined ? (process.env.PROFILE_FILE || path.resolve(__dirname, '..', 'data', 'profiles.json')) : profileFile);
   const rooms = {
-    deathmatch: new GameRoom({ world: arena.world, spawns: arena.spawns, mode: 'deathmatch', store, ...opts }),
-    gungame: new GameRoom({ world: arena.world, spawns: arena.spawns, mode: 'gungame', store, ...opts }),
+    deathmatch: new GameRoom({ world: arena.world, spawns: arena.spawns, half: arena.half, mode: 'deathmatch', store, ...opts }),
+    gungame: new GameRoom({ world: arena.world, spawns: arena.spawns, half: arena.half, mode: 'gungame', store, ...opts }),
   };
   const room = rooms.deathmatch;
   const server = createServer(store);

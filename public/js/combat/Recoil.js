@@ -3,20 +3,20 @@
 // recoil, the offset is "consumed" instead of recovering back up and overshooting.
 // Pure math (no Three.js).
 
-const DEG = Math.PI / 180;
-const PATTERN = [0.5, -0.3, 0.8, -0.6, 0.2, -0.9, 0.6, -0.1];   // x def.recoil.yaw, repeats
+export const MAX_PUSH = 3.2;   // m/s per shot, before aiming reduces it
 
 export class Recoil {
   constructor() { this.pitch = 0; this.yaw = 0; this.delay = 0; this.n = 0; }
 
-  /** Apply one shot of kick. pitch > 0 = view goes UP; yaw > 0 = view turns LEFT. */
-  kick(def, adsT) {
+  /**
+   * One shot. The view does NOT climb any more; instead the shooter is pushed backwards a little.
+   * Returns the push (m/s) to add to the player's backwards velocity: bigger for heavy weapons, smaller when aiming.
+   */
+  kick(def, adsT = 0) {
     const r = def.recoil;
     const k = 1 + (r.adsMult - 1) * adsT;
-    this.pitch += r.pitch * k * DEG;
-    // no sideways kick: the crosshair only climbs, so every bullet goes where you were aiming
-    this.n++;
     this.delay = r.delay;
+    return Math.min(MAX_PUSH, (0.25 + 0.7 * r.pitch) * k);
   }
 
   /**
