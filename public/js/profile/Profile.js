@@ -22,8 +22,8 @@ export function loadProfile() {
     loadout: {
       primary: validForSlot('primary', lo.primary) ? lo.primary : DEFAULT_LOADOUT.primary,
       secondary: validForSlot('secondary', lo.secondary) ? lo.secondary : DEFAULT_LOADOUT.secondary,
-      utility1: validForSlot('utility1', lo.utility1) ? lo.utility1 : null,
-      utility2: validForSlot('utility2', lo.utility2) ? lo.utility2 : null,
+      utility1: validForSlot('utility1', lo.utility1) ? lo.utility1 : DEFAULT_LOADOUT.utility1,
+      utility2: validForSlot('utility2', lo.utility2) ? lo.utility2 : DEFAULT_LOADOUT.utility2,
     },
     stats: { ...DEFAULT_STATS, ...(saved.stats || {}) },
   };

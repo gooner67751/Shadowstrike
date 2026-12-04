@@ -338,11 +338,9 @@ grenadeDef('shockwave_grenade', 'Shockwave Grenade', SLOT.UTILITY_1, 'shockwave'
 grenadeDef('frag_grenade', 'Frag Grenade', SLOT.UTILITY_2, 'frag', 'Explodes after 2.4 s. Up to 120 damage, falls off with distance. One per life.', 0x5a7d3a);
 grenadeDef('smoke_grenade', 'Smoke Grenade', SLOT.UTILITY_2, 'smoke', 'Creates a thick cloud for 9 seconds that hides what is behind it. One per life.', 0x9aa3b2);
 grenadeDef('flash_grenade', 'Flash Grenade', SLOT.UTILITY_2, 'flash', 'Blinds anyone looking at it (up to 3.5 s), including you. One per life.', 0xf2f2f2);
-grenadeDef('incendiary_grenade', 'Incendiary Grenade', SLOT.UTILITY_2, 'incendiary', 'Bursts into flames on impact: 28 damage per second to anyone standing in it for 6 s. One per life.', 0xff7a1a);
+grenadeDef('incendiary_grenade', 'Incendiary Grenade', SLOT.UTILITY_2, 'incendiary', 'Bursts into flames on impact: 14 damage per second to anyone standing in it for 6 s. One per life.', 0xff7a1a);
 
 /** Utilities that can actually be used in a match. */
-// Grapple + grenade definitions exist (and shared/projectiles.js simulates grenades) but are not wired into the game yet,
-// so they are NOT listed here: the loadout screen keeps saying "NOT USABLE YET" for them.
 export const PLAYABLE_UTILITIES = new Set(['knife', 'med_kit', 'grappling_hook', 'shockwave_grenade', 'frag_grenade', 'smoke_grenade', 'flash_grenade', 'incendiary_grenade']);
 export const isPlayableUtility = (id) => PLAYABLE_UTILITIES.has(id);
 
@@ -359,7 +357,7 @@ export function getWeapon(id) {
   return w;
 }
 
-export const DEFAULT_LOADOUT = { primary: 'assault_rifle', secondary: 'pistol' };
+export const DEFAULT_LOADOUT = { primary: 'assault_rifle', secondary: 'pistol', utility1: 'grappling_hook', utility2: 'frag_grenade' };
 
 /** Time to kill (seconds) from full health at point blank, body shots only (first shot at t=0). */
 export function ttkBody(w, hp = 100) {
@@ -373,9 +371,7 @@ export function ttkBody(w, hp = 100) {
 }
 
 // ============================ Utilities (slots 3 and 4) ============================
-// Selectable in the loadout screen and saved with the profile. `implemented: false` means the gameplay
-// (throwing, deploying, ...) is not built yet, so the UI says so instead of pretending.
-// Playable so far: Knife, Med Kit (slot 3).
+// Selectable in the loadout screen and saved with the profile. All eight are playable.
 
 export const UTILITIES = [
   // Slot 3: primary utilities

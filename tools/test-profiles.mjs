@@ -16,7 +16,7 @@ const T1 = 'a'.repeat(32), T2 = 'b'.repeat(32);
   const k = ProfileStore.keyFor(T1); ok(k && k !== T1 && k.length === 64, 'token is hashed');
   const { profile, created } = s.ensure(k, { username: '<b>Ace\u0000</b>' + 'x'.repeat(30), loadout: { primary: 'sniper', secondary: 'nope', utility1: 'knife', utility2: 'knife' } });
   ok(created && profile.username.length <= 16 && !/[<>\u0000]/.test(profile.username), 'username sanitised');
-  ok(profile.loadout.primary === 'sniper' && profile.loadout.secondary === 'pistol' && profile.loadout.utility1 === 'knife' && profile.loadout.utility2 === null, 'loadout validated per slot');
+  ok(profile.loadout.primary === 'sniper' && profile.loadout.secondary === 'pistol' && profile.loadout.utility1 === 'knife' && profile.loadout.utility2 === 'frag_grenade', 'loadout validated per slot');
   ok(s.ensure(k, { username: 'Other' }).created === false && s.get(k).username === profile.username, 'ensure does not overwrite an existing profile');
   s.addStats(k, { kills: 2, xp: 20, deaths: -5, wins: NaN, damage: 150.5 });
   ok(s.get(k).stats.kills === 2 && s.get(k).stats.deaths === 0 && s.get(k).stats.wins === 0 && s.get(k).stats.damage === 150.5, 'stats only ever increase');

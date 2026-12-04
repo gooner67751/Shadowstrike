@@ -5,7 +5,7 @@ export const KEY_ACTIONS = [
   ['KeyW', 'Move forward'], ['KeyS', 'Move back'], ['KeyA', 'Move left'], ['KeyD', 'Move right'],
   ['Space', 'Jump'], ['KeyE', 'Sprint'], ['ControlLeft', 'Crouch'],
   ['KeyR', 'Reload'], ['KeyQ', 'Quick swap'],
-  ['Digit1', 'Slot 1'], ['Digit2', 'Slot 2'], ['Digit3', 'Slot 3'], ['Digit4', 'Slot 4'],
+  ['Digit1', 'Primary weapon (1)'], ['Digit2', 'Secondary weapon (2)'], ['Digit3', 'Utility (3)'], ['Digit4', 'Grenade (4)'],
   ['Tab', 'Standings'], ['KeyF', 'Interact'],
 ];
 

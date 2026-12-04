@@ -30,7 +30,7 @@ ok(!ui.select('primary', 'pistol') && profile.loadout.primary === 'sniper' && ch
 ok(!ui.select('primary', null) && !ui.select('secondary', ''), 'weapon slots cannot be emptied');
 ok(ui.select('utility1', 'med_kit') && ui.select('utility2', 'smoke_grenade') && profile.loadout.utility1 === 'med_kit', 'utilities can be chosen');
 ok(!ui.select('utility1', 'frag_grenade'), 'wrong utility slot rejected');
-ok(ui.select('utility1', null) && profile.loadout.utility1 === null, 'utility slot can be cleared');
+ok(!ui.select('utility1', null) && profile.loadout.utility1 !== null, 'a utility slot always keeps a utility');
 ui.selectSlot('secondary');
 ok(els.options.innerHTML.includes('data-id="revolver"') && els.options.innerHTML.includes('class="opt sel" data-id="pistol"'), 'switching slot lists its options and marks the current one');
 ui.selectSlot('utility2');
@@ -48,7 +48,7 @@ const p2 = loadProfile();
 ok(p2.loadout.primary === 'sniper' && p2.loadout.utility2 === 'flash_grenade' && p2.username === 'Shade', 'loadout + username persist across loads');
 store['arena-strike.profile.v1'] = JSON.stringify({ username: '   ', loadout: { primary: 'pistol', secondary: 'xx', utility1: 'frag_grenade', utility2: 5 }, stats: { kills: 7 } });
 const p3 = loadProfile();
-ok(p3.loadout.primary === 'assault_rifle' && p3.loadout.secondary === 'pistol' && p3.loadout.utility1 === null && p3.loadout.utility2 === null, 'corrupt/wrong-slot saved loadout is sanitised');
+ok(p3.loadout.primary === 'assault_rifle' && p3.loadout.secondary === 'pistol' && p3.loadout.utility1 === 'grappling_hook' && p3.loadout.utility2 === 'frag_grenade', 'corrupt/wrong-slot saved loadout is sanitised');
 ok(p3.stats.kills === 7 && p3.stats.deaths === 0, 'saved stats kept, missing ones defaulted');
 store['arena-strike.profile.v1'] = '{not json';
 ok(loadProfile().loadout.primary === 'assault_rifle', 'unparseable save falls back to defaults');

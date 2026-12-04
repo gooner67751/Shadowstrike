@@ -150,13 +150,13 @@ try {
 
   // ---------------------------------------------------------------- lobby <-> match
   // The lobby is its own scene + collision world. Portals send you to a match; the pause menu sends you back.
-  // Until M4-M6 all three modes load the same practice arena (labelled honestly on screen).
+  // All three modes use the same arena. Deathmatch / Gun Game play online when a server is reachable.
   const profile = loadProfile();
   const lobbyScene = new THREE.Scene();
   const lobby = buildLobby(lobbyScene, { loadout: profile.loadout, username: profile.username, stats: profile.stats });
   const MODES = {
-    deathmatch: { name: 'DEATHMATCH', note: 'stand-in targets (no AI) until multiplayer in M7' },
-    gungame: { name: 'GUN GAME', note: 'stand-in targets (no AI) until multiplayer in M7' },
+    deathmatch: { name: 'DEATHMATCH', note: 'offline practice with stand-in targets' },
+    gungame: { name: 'GUN GAME', note: 'offline practice with stand-in targets' },
     sandbox: { name: 'SANDBOX', note: 'infinite ammo, free weapon swaps, live damage stats' },
   };
   let mode = 'lobby', nearSpot = null;

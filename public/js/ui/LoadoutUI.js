@@ -48,7 +48,7 @@ export class LoadoutUI {
   /** Choose `id` for slot `key` (id null = empty, utilities only). Returns false if it isn't allowed there. */
   select(key, id) {
     if (!SLOT_KEYS.includes(key)) return false;
-    if (id === null || id === '') { if (key === 'primary' || key === 'secondary') return false; id = null; }
+    if (id === null || id === '') { return false; }
     else if (!validForSlot(key, id)) return false;
     this.profile.loadout[key] = id;
     this.onChange(this.profile.loadout);
@@ -81,10 +81,9 @@ export class LoadoutUI {
       this.els.note.textContent = 'Changes are saved automatically and show up on the pedestal.';
     } else {
       const slot = key === 'utility1' ? SLOT.UTILITY_1 : SLOT.UTILITY_2;
-      const none = `<div class="opt${lo[key] ? '' : ' sel'}" data-id=""><div class="opt-top"><b>None</b></div><p>Leave this slot empty.</p></div>`;
-      html = none + UTILITIES.filter((u) => u.slot === slot).map((u) =>
+      html = UTILITIES.filter((u) => u.slot === slot).map((u) =>
         `<div class="opt${lo[key] === u.id ? ' sel' : ''}" data-id="${u.id}"><div class="opt-top"><b>${esc(u.name)}</b>` +
-        (u.implemented ? '' : `<em class="soon">NOT USABLE YET</em>`) + `</div><p>${esc(u.desc)}</p></div>`).join('');
+        `</div><p>${esc(u.desc)}</p></div>`).join('');
       this.els.note.textContent = 'In a match: press 3 for your primary utility and press 4 for your secondary one. Grenades are thrown with the fire button and you get one per life.';
     }
     this.els.options.innerHTML = html;

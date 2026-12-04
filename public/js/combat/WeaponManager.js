@@ -46,8 +46,6 @@ export class WeaponManager {
     const mk = (id) => (id ? new WeaponState(getWeapon(id), { infiniteReserve: this.infiniteReserve }) : null);
     this.slots[1] = mk(loadout.primary);
     this.slots[2] = mk(loadout.secondary);
-    // Slot 3 holds the primary utility if it is playable (Knife, Med Kit). Grenades / grappling hook aren't built
-    // yet, so those slots stay empty in a match instead of pretending.
     this.slots[3] = isPlayableUtility(loadout.utility1) ? mk(loadout.utility1) : null;
     this.slots[4] = isPlayableUtility(loadout.utility2) ? mk(loadout.utility2) : null;
     this.slot = this.slots[1] ? 1 : 2;
@@ -217,7 +215,7 @@ export class WeaponManager {
       state: ws?.state ?? 'idle',
       reloadProgress: ws ? ws.reloadProgress(now) : -1,
       adsT: this.adsT,
-      slots: [1, 2, 3, 4].map((n) => ({ slot: n, name: this.slots[n]?.def.name ?? null, active: n === this.slot })),
+      slots: [1, 2, 3, 4].map((n) => ({ slot: n, name: this.slots[n] ? this.slots[n].def.name + (this.slots[n].def.grenade && this.slots[n].mag === 0 ? ' (used)' : '') : null, active: n === this.slot })),
     };
   }
 

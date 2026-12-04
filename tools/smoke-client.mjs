@@ -81,6 +81,8 @@ els['lo-close']._l.click[0]({});
 ok(!A.isLoadoutOpen() && !document.body.classList.contains('loadout-open') && A.input.locked, 'SAVE & CLOSE closes the screen and re-locks the mouse');
 A.enterMatch('sandbox'); run(0.5);
 ok(W.slots[1].def.id === 'sniper' && W.slots[2].def.id === 'revolver', 'the match uses the chosen loadout');
+ok(W.slots[3]?.def.id === 'knife' && W.slots[4]?.def.id === 'frag_grenade', 'slots 3 and 4 hold the chosen utilities (hotbar)');
+ok(W.getHudState(0).slots.map((x) => x.name).every(Boolean), 'all four hotbar slots are filled');
 A.enterLobby(); run(0.2);
 A.loadoutUI.select('primary', 'assault_rifle'); A.loadoutUI.select('secondary', 'pistol'); A.loadoutUI.select('utility1', null);
 P.spawn(-15, 0.1, 2, 0); run(0.3); tap('KeyF'); ok(A.isLoadoutOpen(), 'loadout screen opens again');
