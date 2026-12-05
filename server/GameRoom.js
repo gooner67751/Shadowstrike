@@ -15,7 +15,7 @@ import { Pickups, findPickupSpots, evadeChance, PICKUPS, MAX_HP } from '../share
 const lerp = (a, b, t) => a + (b - a) * t;
 const num = (v, lo, hi) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : null);
 export const MAX_SPEED = 9.5;        // m/s: a little above sprint speed, absorbs jitter and jumps
-export const ROOM_MIN_PLAYERS = 3;   // a match needs three players
+export const ROOM_MIN_PLAYERS = 2;   // a match needs two players
 export const GG_RESPAWN = 3;         // seconds before a Gun Game player comes back
 export const EYE = { stand: 1.65, crouch: 1.0 };
 
@@ -67,7 +67,7 @@ export class GameRoom {
     this.time = 0;
     this.grenades = new GrenadeSystem({
       world: this.world,
-      getTargets: () => [...this.players.values()].map((q) => ({ id: q.id, pos: q.pos, alive: q.alive && this.dm.phase === 'live', dir: q.in?.dir })),
+      getTargets: () => [...this.players.values()].map((q) => ({ id: q.id, pos: q.pos, crouch: q.crouch, alive: q.alive && this.dm.phase === 'live', dir: q.in?.dir })),
       hooks: {
         damage: (id, amount, ownerId, kind) => this._blast(id, amount, ownerId, kind),
         impulse: (id, v) => { const q = this.players.get(id); if (q) { q.boostUntil = this.time + 1.6; q.send({ t: 'impulse', v: v.map((x) => +x.toFixed(2)) }); } },

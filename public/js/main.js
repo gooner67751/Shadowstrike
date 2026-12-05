@@ -12,7 +12,7 @@ import { Health } from './combat/Health.js';
 import { HUD } from './ui/HUD.js';
 import { Sfx } from './audio/Sfx.js';
 import { loadSettings } from './settings/Settings.js';
-import { SettingsUI } from './settings/SettingsUI.js';
+import { SettingsUI, toggleFullscreen } from './settings/SettingsUI.js';
 import { buildLobby } from './world/Lobby.js';
 import { loadProfile, saveProfile, getToken, fetchServerProfile, pushPrefs } from './profile/Profile.js';
 import { LoadoutUI } from './ui/LoadoutUI.js';
@@ -542,6 +542,8 @@ try {
   const settingsUI = new SettingsUI($('settings'), settings, applySettings);
   applySettings(settings);
   $('open-settings').addEventListener('click', (e) => { e.stopPropagation(); settingsUI.open(); });
+  $('fullscreen').addEventListener('click', (e) => { e.stopPropagation(); toggleFullscreen(); });
+  document.addEventListener('fullscreenchange', () => { $('fullscreen').textContent = document.fullscreenElement ? 'EXIT FULLSCREEN' : 'FULLSCREEN'; });
   $('overlay').addEventListener('click', (e) => { if (e.target.id === 'overlay' && !settingsUI.isOpen()) { sfx.init(); input.requestLock(); } });
 
   // ---------------------------------------------------------------- dev tools (until the M3 loadout UI)

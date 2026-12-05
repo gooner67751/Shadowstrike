@@ -4,12 +4,14 @@
 // caller through `hooks`, so each host applies it with its own rules.
 
 export const GRENADES = {
-  frag:       { name: 'Frag Grenade',       fuse: 2.4, radius: 5.5, damage: 120, selfMult: 0.5, color: 0x5a7d3a },
+  frag:       { name: 'Frag Grenade',       fuse: 2.4, radius: 9,   rays: 1200, perRay: 3, maxDamage: 320, selfMult: 0.5, color: 0x5a7d3a },
   shockwave:  { name: 'Shockwave Grenade',  fuse: 1.6, radius: 8,   knock: 14, up: 6.5, color: 0x4cc9f0 },
   smoke:      { name: 'Smoke Grenade',      fuse: 1.2, radius: 4.5, duration: 9, color: 0x9aa3b2 },
   flash:      { name: 'Flash Grenade',      fuse: 1.3, radius: 30,  maxBlind: 3.5, color: 0xf2f2f2 },
   incendiary: { name: 'Incendiary Grenade', fuse: 3.0, radius: 3.2, duration: 6, dps: 14, tick: 0.5, onImpact: true, color: 0xff7a1a },
 };
+
+import { rayAABB, playerHitboxes } from './combat.js';
 
 export const GRAVITY = 18;
 export const THROW_SPEED = 16;
@@ -97,13 +99,28 @@ export class GrenadeSystem {
     this.hooks.boom?.(base);
     const targets = this.getTargets();
     if (p.kind === 'frag') {
+      // Ray burst: `rays` rays leave the blast point in an even sphere pattern. Every ray that reaches a player
+      // (before a wall stops it, within the radius) adds `perRay` damage, so the closer you stand, the more of the
+      // sphere you fill and the more damage you take.
+      const dirs = this._sphere(def.rays, p.id);
       for (const t of targets) {
         if (!t.alive) continue;
-        const c = [t.pos[0], t.pos[1] + 1.0, t.pos[2]], d = len(sub(c, pos));
-        if (d > def.radius || !this._clear(pos, c)) continue;
-        let dmg = def.damage * (1 - 0.75 * d / def.radius);
+        const boxes = playerHitboxes(t.pos[0], t.pos[1], t.pos[2], !!t.crouch);
+        const near = Math.hypot(t.pos[0] - pos[0], t.pos[1] + 0.9 - pos[1], t.pos[2] - pos[2]);
+        if (near > def.radius + 1.2) continue;
+        let hits = 0;
+        for (const d of dirs) {
+          let tHit = Infinity;
+          for (const b of boxes) { const x = rayAABB(pos, d, b.min, b.max, def.radius); if (x >= 0 && x < tHit) tHit = x; }
+          if (tHit === Infinity) continue;
+          const w = this.world.raycast(pos, d, tHit);
+          if (w && w.dist < tHit - 0.02) continue;                          // a wall is in the way
+          hits++;
+        }
+        if (!hits) continue;
+        let dmg = Math.min(def.maxDamage, hits * def.perRay);
         if (t.id === p.ownerId) dmg *= def.selfMult;
-        this.hooks.damage?.(t.id, Math.round(dmg), p.ownerId, p.kind);
+        this.hooks.damage?.(t.id, Math.max(1, Math.round(dmg)), p.ownerId, p.kind);
       }
     } else if (p.kind === 'shockwave') {
       for (const t of targets) {
@@ -146,6 +163,16 @@ export class GrenadeSystem {
         }
       }
     }
+  }
+
+  /** `n` evenly spread unit vectors (Fibonacci sphere), turned by a per-grenade angle so the pattern isn't always the same. */
+  _sphere(n, seed) {
+    const out = [], ga = Math.PI * (3 - Math.sqrt(5)), rot = (seed * 2.399) % (Math.PI * 2);
+    for (let i = 0; i < n; i++) {
+      const y = 1 - (2 * i + 1) / n, r = Math.sqrt(1 - y * y), th = i * ga + rot;
+      out.push([Math.cos(th) * r, y, Math.sin(th) * r]);
+    }
+    return out;
   }
 
   /** True if no wall lies between two points (used for line-of-sight to blast victims). */

@@ -11,7 +11,7 @@ npm test         # every automated test (no network needed)
 Open the page, click PLAY, walk around the lobby. Portals start Deathmatch, Gun Game or Sandbox. Other computers on your network join with `http://<your-ip>:3000`.
 
 ## Game modes
-- **Deathmatch (online):** needs 3 players in the room (until then a "WAITING FOR PLAYERS" screen). Last player alive wins the round; first to 3 round wins ends the match and everyone returns to the lobby. Joining mid-round = spectate until the next round.
+- **Deathmatch (online):** needs 2 players in the room (until then a "WAITING FOR PLAYERS" screen). Last player alive wins the round; first to 3 round wins ends the match and everyone returns to the lobby. Joining mid-round = spectate until the next round.
 - **Gun Game (online):** ladder of all 10 weapons. A kill promotes you; a death drops you one level and respawns you after 3 s; a kill with the last weapon wins the round. Like Deathmatch, the first to 3 round wins ends the match.
 - **Sandbox (offline):** infinite ammo, free weapon swaps (P / O), live damage stats (Y resets, G toggles moving dummies).
 - If the server can't be reached, Deathmatch and Gun Game fall back to **offline practice against stationary stand-in targets** (clearly labelled on screen). They do not move or shoot.
@@ -28,6 +28,7 @@ Open the page, click PLAY, walk around the lobby. Portals start Deathmatch, Gun 
 | Tab | Standings |
 | F | Interact (portals, loadout station) |
 | Esc | Pause |
+| F11 | Fullscreen (also a button in the pause menu and in Settings) |
 
 ## Combat
 - **250 HP** per player (Sandbox dummies have 100).
@@ -40,11 +41,11 @@ Open the page, click PLAY, walk around the lobby. Portals start Deathmatch, Gun 
 Chosen at the loadout station (new profiles start with Grappling Hook + Frag Grenade). Press 3 / 4 in a match.
 | Slot | Utility | What it does |
 |---|---|---|
-| 3 | Grappling Hook | Fire at anything up to 80 m away (walls, floor, players, thrown grenades) and be pulled to that point; 0.5 s cooldown |
+| 3 | Grappling Hook | Fire at anything up to 80 m away (walls, floor, players, thrown grenades) and be pulled to that point; 0.7 s cooldown |
 | 3 | Med Kit | Restores 60 HP over 4 s; one per life; can't be used at full health |
 | 3 | Knife | 55 damage, about 2.4 m reach, blocked by walls |
 | 3 | Shockwave Grenade | Pulse that knocks players back (including you) |
-| 4 | Frag Grenade | Fuse 2.4 s; up to 120 damage in 5.5 m, less with distance (half to yourself) |
+| 4 | Frag Grenade | Fuse 2.4 s, then 1200 rays burst out in all directions (9 m). Every ray that hits you adds 3 damage (max 320, half to yourself), so close = huge damage, far = little, and walls block rays |
 | 4 | Smoke Grenade | Cloud for 9 s |
 | 4 | Flash Grenade | Blinds anyone facing it, up to 3.5 s (including you) |
 | 4 | Incendiary Grenade | Bursts into flames on impact: 14 damage per second for 6 s in a 3.2 m circle |
@@ -52,7 +53,7 @@ Chosen at the loadout station (new profiles start with Grappling Hook + Frag Gre
 Grenades are one per life. Online the server simulates them (`shared/projectiles.js`) and tells every client; offline modes run the same code locally.
 
 ## The arena
-54 x 54 m. A 6.4 m central tower (a steep 45-degree ramp from the west, a long gentle ramp from the east), four 13.5 m corner buildings (each a single big 45-degree ramp up to a flat roof, tall side facing the middle), container stacks and crate piles. Every obstacle can be stood on (`tools/test-climb.mjs`). Size is the constant `ARENA_HALF` in `public/js/world/TestArena.js`.
+54 x 54 m. A 6.4 m central tower (a steep 45-degree ramp from the west, a long gentle ramp from the east), four 13.5 m corner buildings (each a single big 45-degree ramp up to a flat roof, tall side facing the middle), container stacks and crate piles. The four outer walls (14 m) each carry a tall thin slab, centred on top, one third of the wall's length and another 14 m high. Every obstacle can be stood on (`tools/test-climb.mjs`). Size is the constant `ARENA_HALF` in `public/js/world/TestArena.js`.
 After changing the arena run `node tools/export-arena.mjs` (the server uses `shared/arenaWorld.json`); `npm test` fails if it is stale.
 
 ## Server and anti-cheat

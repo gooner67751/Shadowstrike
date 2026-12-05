@@ -287,7 +287,7 @@ defUtil({
 defUtil({
   id: 'med_kit', name: 'Med Kit', cls: 'Medical', slot: SLOT.UTILITY_1, heal: { total: 60, time: 4 },
   desc: 'Patch yourself up: restores 60 HP over 4 seconds. One per life.',
-  fire: { mode: 'semi', rpm: 120 }, damage: 0, headMult: 1,
+  fire: { mode: 'semi', rpm: 86 }, damage: 0, headMult: 1,
   range: { falloffStart: 50, falloffEnd: 100, minMult: 1, max: 1 },
   mag: 1, reserve: 0, equipTime: 0.5,
   spread: NO_SPREAD, recoil: { pitch: 0.2, pitchRand: 0, yaw: 0, recover: 12, delay: 0.05, adsMult: 1 },
@@ -304,7 +304,7 @@ defUtil({
 
 defUtil({
   id: 'grappling_hook', name: 'Grappling Hook', cls: 'Gadget', slot: SLOT.UTILITY_1, grapple: { range: 80, speed: 26, maxTime: 4 },
-  desc: 'Fire a hook at a wall, a player or even a grenade and reel yourself in. 0.5 s cooldown, 80 m range.',
+  desc: 'Fire a hook at a wall, a player or even a grenade and reel yourself in. 0.7 s cooldown, 80 m range.',
   fire: { mode: 'semi', rpm: 120 }, damage: 0, headMult: 1,
   range: { falloffStart: 50, falloffEnd: 100, minMult: 1, max: 80 },
   mag: 1, reserve: 0, equipTime: 0.4,
@@ -335,7 +335,7 @@ const grenadeDef = (id, name, slot, kind, desc, color) => defUtil({
   },
 });
 grenadeDef('shockwave_grenade', 'Shockwave Grenade', SLOT.UTILITY_1, 'shockwave', 'Detonates in a pulse that knocks players back. One per life.', 0x4cc9f0);
-grenadeDef('frag_grenade', 'Frag Grenade', SLOT.UTILITY_2, 'frag', 'Explodes after 2.4 s. Up to 120 damage, falls off with distance. One per life.', 0x5a7d3a);
+grenadeDef('frag_grenade', 'Frag Grenade', SLOT.UTILITY_2, 'frag', 'Explodes after 2.4 s and fires a burst of rays in every direction. Each ray that hits you adds damage, so standing close is deadly (up to 320) and far away barely hurts. Walls block rays. One per life.', 0x5a7d3a);
 grenadeDef('smoke_grenade', 'Smoke Grenade', SLOT.UTILITY_2, 'smoke', 'Creates a thick cloud for 9 seconds that hides what is behind it. One per life.', 0x9aa3b2);
 grenadeDef('flash_grenade', 'Flash Grenade', SLOT.UTILITY_2, 'flash', 'Blinds anyone looking at it (up to 3.5 s), including you. One per life.', 0xf2f2f2);
 grenadeDef('incendiary_grenade', 'Incendiary Grenade', SLOT.UTILITY_2, 'incendiary', 'Bursts into flames on impact: 14 damage per second to anyone standing in it for 6 s. One per life.', 0xff7a1a);

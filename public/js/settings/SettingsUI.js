@@ -1,5 +1,13 @@
 import { KEY_ACTIONS, DEFAULTS, saveSettings, rebind, keyLabel } from './Settings.js';
 
+/** Enter or leave fullscreen (must be called from a click / key press). */
+export function toggleFullscreen() {
+  try {
+    if (document.fullscreenElement) return document.exitFullscreen?.();
+    return document.documentElement.requestFullscreen?.();
+  } catch { /* browser refused: nothing to do */ }
+}
+
 // The settings screen. Every change applies immediately (onChange) and is saved in the browser.
 export class SettingsUI {
   constructor(root, settings, onChange) {
@@ -38,6 +46,7 @@ export class SettingsUI {
       + slider('st-ads', 'Aim-down-sights sensitivity', 0.2, 2, 0.05, this.s.adsSens, (v) => (+v).toFixed(2) + 'x')
       + `<label class="st-row"><span>Invert mouse Y</span><input type="checkbox" id="st-inv" ${this.s.invertY ? 'checked' : ''}></label>`
       + '<h3>VIDEO &amp; AUDIO</h3>'
+      + `<div class="st-row"><span>Fullscreen (or press F11)</span><button id="st-fs" class="st-key">${document.fullscreenElement ? 'EXIT FULLSCREEN' : 'GO FULLSCREEN'}</button></div>`
       + slider('st-fov', 'Field of view', 60, 110, 1, this.s.fov, (v) => Math.round(v) + '°')
       + slider('st-vol', 'Volume', 0, 1, 0.05, this.s.volume, (v) => Math.round(v * 100) + '%');
     const bind = (id, key, fmt) => g.querySelector('#' + id).addEventListener('input', (e) => {
@@ -46,6 +55,7 @@ export class SettingsUI {
     bind('st-sens', 'sens', (v) => v.toFixed(2) + 'x'); bind('st-ads', 'adsSens', (v) => v.toFixed(2) + 'x');
     bind('st-fov', 'fov', (v) => Math.round(v) + '°'); bind('st-vol', 'volume', (v) => Math.round(v * 100) + '%');
     g.querySelector('#st-inv').addEventListener('change', (e) => { this.s = { ...this.s, invertY: e.target.checked }; this.commit(); });
+    g.querySelector('#st-fs').addEventListener('click', () => { toggleFullscreen(); setTimeout(() => this.isOpen() && this.build(), 300); });
     this.buildKeys();
   }
 

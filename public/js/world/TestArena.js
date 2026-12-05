@@ -130,6 +130,12 @@ export function buildTestArena(scene) {
   box(0, 0, H + 0.5, H * 2 + 2, 14, 1, WALL);
   box(-H - 0.5, 0, 0, 1, 14, H * 2, WALL);
   box(H + 0.5, 0, 0, 1, 14, H * 2, WALL);
+  // Tall thin slab on top of the middle of every wall: one third of the wall's length, 14 m taller
+  const TL = (H * 2 + 2) / 3, TW = 0x343c52;
+  box(0, 14, -H - 0.5, TL, 14, 1, TW);
+  box(0, 14, H + 0.5, TL, 14, 1, TW);
+  box(-H - 0.5, 14, 0, 1, 14, TL, TW);
+  box(H + 0.5, 14, 0, 1, 14, TL, TW);
 
   // ===========================================================================
   // BIG obstacles around a central tower. Every one of them can be climbed (ramps or 1.2 m steps).

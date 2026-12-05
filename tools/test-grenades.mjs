@@ -26,10 +26,22 @@ const T = (id, x, z, extra = {}) => ({ id, pos: [x, 0, z], alive: true, dir: [0,
   run(sys, 2.2); ok(!log.some((l) => l[0] === 'boom'), 'frag waits for its fuse'); run(sys, 0.4);
   ok(log.some((l) => l[0] === 'boom' && l[1] === 'frag'), 'frag explodes after the fuse');
   const d = Object.fromEntries(log.filter((l) => l[0] === 'dmg').map((l) => [l[1], l[2]]));
-  ok(d.near > 80 && d.near <= 120, `close target takes heavy damage (${d.near})`);
-  ok(d.me > 0 && d.me < 80, `thrower takes reduced self damage (${d.me})`);
+  ok(d.near > 150 && d.near <= 320, `close target takes heavy damage (${d.near})`);
+  ok(d.me > 0 && d.me <= 160, `thrower takes reduced self damage (${d.me})`);
   ok(d.far === undefined, 'cover blocks the blast'); ok(d.out === undefined && d.blocked === undefined, 'out of radius / behind walls: no damage');
   ok(log.filter((l) => l[0] === 'dmg').every((l) => l[3] === 'me' && l[4] === 'frag'), 'damage is credited to the thrower'); }
+// frag: the more rays a player absorbs, the more damage - damage falls steadily with distance, walls block rays
+{ const ts = [T('d1', 0, -9), T('d2', 0, -10), T('d3', 0, -12), T('d5', 0, -14), T('d8', 0, -17)];
+  const { sys, log } = mk(ts);
+  sys.projs.push({ id: 5, kind: 'frag', ownerId: 'x', age: 0, resting: true, pos: [0, 0.12, -8], vel: [0, 0, 0] }); run(sys, 2.6);
+  const d = Object.fromEntries(log.filter((l) => l[0] === 'dmg').map((l) => [l[1], l[2]]));
+  ok(d.d1 > d.d2 && d.d2 > d.d3 && d.d3 > d.d5 && d.d5 > d.d8 && d.d8 >= 1, `damage drops with distance (${d.d1} > ${d.d2} > ${d.d3} > ${d.d5} > ${d.d8})`);
+  ok(d.d1 >= 250 && d.d8 < 25, 'right next to it is deadly (250 HP), far away is a scratch'); }
+// frag rays stop at the blast radius (9 m): nobody beyond it takes damage, someone just inside still does
+{ const inside = T('in', 0, -8 - 8.5), outside = T('out', 0, -8 + 9.6); const { sys, log } = mk([inside, outside]);
+  sys.projs.push({ id: 6, kind: 'frag', ownerId: 'x', age: 0, resting: true, pos: [0, 0.12, -8], vel: [0, 0, 0] }); run(sys, 2.6);
+  const d = Object.fromEntries(log.filter((l) => l[0] === 'dmg').map((l) => [l[1], l[2]]));
+  ok(d.in > 0 && d.out === undefined, `rays end at the radius (inside ${d.in}, outside ${d.out})`); }
 // shockwave: knockback away from the blast, nobody hurt
 { const a = T('a', 2, -8), b = T('b', 0, -12), far = T('far', 30, 0); const { sys, log } = mk([a, b, far]);
   sys.projs.push({ id: 1, kind: 'shockwave', ownerId: 'x', age: 0, resting: true, pos: [0, 0.12, -8], vel: [0, 0, 0] }); run(sys, 2);
