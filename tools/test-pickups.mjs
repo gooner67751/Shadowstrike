@@ -47,7 +47,7 @@ const run = (room, n) => { for (let i = 0; i < n; i++) room.tick(1 / 30); };
   ok(room.pickups.items.some((i) => i.id === c.id), 'full on ammo: the crate is left for someone else');
   ar.reserve = ar.def.reserve - 5; run(room, 2); ok(ar.reserve === ar.def.reserve, 'never above the reserve cap');
   // armor
-  for (let k = 0; k < 7; k++) { const a = at('armor'); if (!a) { room.time += 100; room.pickups.update(room.time); continue; } A.pos = [a.x, 0, a.z]; run(room, 2); room.time += 100; room.pickups.update(room.time); }
+  for (let k = 0; k < 7; k++) { const a = at('armor'); if (!a) { room.time += 200; room.pickups.update(room.time); continue; } A.pos = [a.x, 0, a.z]; run(room, 2); room.time += 200; room.pickups.update(room.time); }
   ok(A.armor === 5, `armor stops at 5 pieces (${A.armor})`);
   ok(ca.msgs.filter((m) => m.t === 'pk' && m.type === 'armor').length === 5, 'exactly 5 armor pickups were consumed');
   // respawn clears armor

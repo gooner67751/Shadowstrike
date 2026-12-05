@@ -273,7 +273,7 @@ A.enterMatch('deathmatch'); ok(!document.body.classList.contains('in-sandbox') &
   const bd = aim(bp.pos, me.pos);
   const bobFire = () => bob.send(JSON.stringify({ t: 'in', x: 0, y: 0.1, z: 6, yaw: 0, pitch: 0, dir: bd, trig: true }));
   bobFire(); const iv = setInterval(bobFire, 30);
-ok(A.pickupVis.map.size === 6, 'online: ammo crates and armor pieces are drawn (' + A.pickupVis.map.size + ')');
+ok(A.pickupVis.map.size === 3, 'online: ammo crates and armor pieces are drawn (' + A.pickupVis.map.size + ')');
   ok(await until(() => A.health.hp < 250), 'server damage reaches the client (HP drops)');
   ok(parseFloat(els.vignette.style.opacity) > 0 || A.health.hp < 250, 'damage feedback shown');
   ok(await until(() => document.body.classList.contains('dead'), 6000), 'server kills the player -> eliminated screen');

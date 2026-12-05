@@ -3,8 +3,8 @@
 
 export const MAX_HP = 250;
 export const PICKUPS = {
-  ammo:  { amount: 20, count: 4, respawn: 40, label: 'AMMO' },
-  armor: { count: 2, respawn: 90, label: 'ARMOR', max: 5, evadeEach: 0.08 },   // each piece: 8% chance a bullet only does half damage
+  ammo:  { amount: 20, count: 2, respawn: 90, label: 'AMMO' },
+  armor: { count: 1, respawn: 150, label: 'ARMOR', max: 5, evadeEach: 0.08 },   // each piece: 8% chance a bullet only does half damage
 };
 export const PICKUP_RADIUS = 1.3;
 

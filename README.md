@@ -35,13 +35,13 @@ Open the page, click PLAY, walk around the lobby. Portals start Deathmatch, Gun 
 - **Aim:** a shot goes where the crosshair points, plus a small random spread (55% of the base values, `SPREAD_SCALE` in `shared/combat.js`); spread grows when moving, jumping or firing and shrinks when crouching or aiming.
 - **No recoil climb.** Each shot pushes you backwards instead (shotgun and sniper most, SMG least, less when aiming).
 - **Hitboxes** (head and body) shrink when crouching, identically on server and client. Dead players can't be hit and shots only count in a live round.
-- **Pickups (online):** 4 ammo crates (+20 ammo) and 2 armor pieces lie around the map. A taken crate returns after 40 s, armor after 90 s, somewhere else; everything is re-scattered each round. Armor: up to 5 pieces, lost on death; each piece gives an 8% chance (max 40%) that a hit only does half damage. Tunables: `shared/pickups.js`.
+- **Pickups (online):** 2 ammo crates (+20 ammo) and 1 armor piece lie around the map. A taken crate returns after 90 s, armor after 150 s, somewhere else; everything is re-scattered each round. Armor: up to 5 pieces, lost on death; each piece gives an 8% chance (max 40%) that a hit only does half damage. Tunables: `shared/pickups.js`.
 
 ## Utilities
 Chosen at the loadout station (new profiles start with Grappling Hook + Frag Grenade). Press 3 / 4 in a match.
 | Slot | Utility | What it does |
 |---|---|---|
-| 3 | Grappling Hook | Fire at anything up to 80 m away (walls, floor, players, thrown grenades) and be pulled to that point; 1 s cooldown |
+| 3 | Grappling Hook | Fire at anything up to 65 m away (walls, floor, players, thrown grenades) and be pulled to that point; 1 s cooldown |
 | 3 | Med Kit | Restores 60 HP over 4 s; one per life; can't be used at full health |
 | 3 | Knife | 55 damage, about 2.4 m reach, blocked by walls |
 | 3 | Shockwave Grenade | Pulse that knocks players back (including you) |
