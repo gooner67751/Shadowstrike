@@ -153,11 +153,14 @@ export class CollisionWorld {
     }
 
     // Ramps: glue to the slope when moving up/along it, or walking down it.
-    if (this.ramps.length && vy <= 0) {
+    if (this.ramps.length) {
       const s = this.rampHeightAt(pos[0], pos[2], halfW);
       if (s > -Infinity) {
         const rise = s - pos[1];
-        if ((rise >= -0.02 && rise <= 0.6) || (wasGrounded && rise < 0 && rise >= -0.35)) {
+        // A ramp is solid underneath: a fast sprint (or a long frame) can put the feet below the slope, so anything
+        // more than 0.6 m under the surface is pushed straight back up onto it instead of ending up inside the ramp.
+        if (rise > 0.6) { pos[1] = s; result.onGround = true; result.hitY = true; return result; }
+        if (vy <= 0 && ((rise >= -0.02 && rise <= 0.6) || (wasGrounded && rise < 0 && rise >= -0.35))) {
           pos[1] = s;
           result.onGround = true;
           result.hitY = true;
