@@ -84,6 +84,7 @@ export function createServer(store = null) {
 }
 
 import { attachWebSocket } from './ws.js';
+import { LobbyRoom } from './LobbyRoom.js';
 import { GameRoom } from './GameRoom.js';
 import { loadArena } from './world.js';
 import { ProfileStore, publicProfile } from './ProfileStore.js';
@@ -98,6 +99,7 @@ export function startGame(port = PORT, { profileFile, ...opts } = {}) {
   const rooms = {
     deathmatch: new GameRoom({ world: arena.world, spawns: arena.spawns, half: arena.half, mode: 'deathmatch', store, ...opts }),
     gungame: new GameRoom({ world: arena.world, spawns: arena.spawns, half: arena.half, mode: 'gungame', store, ...opts }),
+    lobby: new LobbyRoom({ store }),
   };
   const room = rooms.deathmatch;
   const server = createServer(store);

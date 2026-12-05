@@ -62,7 +62,7 @@ After changing the arena run `node tools/export-arena.mjs` (the server uses `sha
 - Not implemented: lag compensation.
 
 ## Rating and leaderboard
-Online Deathmatch and Gun Game matches are rated with the chess (FIDE) Elo formula (`shared/rating.js`): everyone starts at 1000, expected score `1 / (1 + 10^((Rb - Ra) / 400))`, K = 40 for the first 30 rated games, then 20 (10 from 2400). A match with more than two players counts as a round robin: every pair is a game decided by final placement, and your change is the average over your opponents. The match winner is whoever reaches 3 round wins (placement follows the standings). Leaving a match early is not rated. Offline modes are never rated.
+Online Deathmatch and Gun Game matches are rated with the chess (FIDE) Elo formula (`shared/rating.js`): everyone starts at 1000, expected score `1 / (1 + 10^((Rb - Ra) / 400))`, K = 40 for the first 30 rated games, then 20 (10 from 2400). A match with more than two players counts as a round robin: every pair is a game decided by final placement, and your change is the average over your opponents. The match winner is whoever reaches 3 round wins (placement follows the standings). Quitting a match that is under way counts as a loss: you are rated as last place (and get a loss), so you cannot dodge a defeat by leaving; if everyone else has left, the last player standing wins by forfeit and the match ends at once. Leaving while you are still waiting for an opponent is free. Only the match result is rated, not single rounds: winning one round but losing the match still costs rating. Offline modes are never rated.
 The rating shows on the stats board (east wall of the lobby) and a global top-10 board hangs on the south wall (`GET /api/leaderboard` returns the top 50 plus your own rank). Ratings live in the profile file, so on Render's free plan they reset when the service restarts.
 
 ## Profiles
@@ -79,3 +79,6 @@ shared/   weapons, weaponState, combat, movement, pickups, projectiles, modes/ (
 public/   index.html, css/, js/ (main.js loop; core, player, world, combat, ui, net, audio, settings, profile)
 tools/    tests and arena checks (run all with npm test)
 ```
+
+## Lobby
+Everyone in the lobby can see each other (name tag, position, crouch). The lobby is a small social room on the server (`server/LobbyRoom.js`); it never affects a match. If the server can't be reached the lobby is just empty.

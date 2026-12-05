@@ -296,7 +296,7 @@ ok(A.pickupVis.map.size === 6, 'online: ammo crates and armor pieces are drawn (
 
   // leaving cleans up; losing the server returns to the lobby with a notice
   A.enterLobby(); ok(A.getNet() === null && A.remote.map.size === 0, 'leaving the match closes the connection and removes remote players');
-  await sleep(100); ok(srv.room.size === 1, 'server notices the disconnect (only Bob left)');
+  await sleep(150); ok(srv.room.size === 0, 'leaving mid-match is a forfeit: the server ends the match and sends Bob home too');
   // ---- online Gun Game + first-to-3-wins return to the lobby
   A.enterMatch('gungame'); ok(await until(() => A.getNet()), 'gun game connects online');
   const bob2 = new WebSocket(`ws://127.0.0.1:${srv.port}/ws`); await new Promise((r) => { bob2.onopen = r; });

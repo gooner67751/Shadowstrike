@@ -56,6 +56,47 @@ const T = (n) => 'token-' + n.repeat(20);
   const solo = room2.join(mkConn(), { name: 'S', token: T('c') }); room2._rateMatch();
   ok(store.get(ProfileStore.keyFor(T('c'))).games === 0, 'a match with fewer than two rated players is not rated'); }
 
+// ---- quitting a match early is a loss
+{ const arena = loadArena(); const mkConn = () => ({ msgs: [], send(t) { this.msgs.push(JSON.parse(t)); }, close() { this.closed = true; } });
+  const mkRoom = (store) => new GameRoom({ world: arena.world, spawns: arena.spawns, store, dm: { minPlayers: 2, countdown: 0.1 } });
+  const st = () => new ProfileStore(null), rating = (store, n) => store.get(ProfileStore.keyFor(T(n)));
+  // two players: the one who is losing leaves -> the other wins by forfeit right away
+  { const store = st(), room = mkRoom(store), ca = mkConn(), cb = mkConn();
+    const A = room.join(ca, { name: 'A', token: T('a') }), B = room.join(cb, { name: 'B', token: T('b') });
+    for (let i = 0; i < 10; i++) room.tick(1 / 30);
+    room.dm.players.get(A.id).roundWins = 2; room.dm.players.get(B.id).roundWins = 0;     // A is winning...
+    room.leave(B.id);                                                                       // ...B quits
+    ok(rating(store, 'b').rating === 980 && rating(store, 'b').games === 1 && rating(store, 'b').stats.losses === 1, 'the player who quits loses rating (-20) and gets a loss');
+    ok(rating(store, 'a').rating === 1020 && ca.msgs.some((m) => m.t === 'rating' && m.delta === 20 && m.place === 1), 'the player who stays gains it and is told');
+    ok(ca.msgs.some((m) => m.t === 'matchover' && m.forfeit) && ca.closed && room.dm.phase === 'waiting' && room.leavers.length === 0, 'the match ends, the winner goes back to the lobby, the room resets');
+    ok(rating(store, 'a').stats.wins === 1, 'the winner gets a win'); }
+  // the player who is winning can also not be punished: even the LEADER quitting is a loss
+  { const store = st(), room = mkRoom(store), ca = mkConn(), cb = mkConn();
+    const A = room.join(ca, { name: 'A', token: T('a') }), B = room.join(cb, { name: 'B', token: T('b') });
+    for (let i = 0; i < 10; i++) room.tick(1 / 30);
+    room.dm.players.get(A.id).roundWins = 2; room.leave(A.id);
+    ok(rating(store, 'a').rating === 980 && rating(store, 'b').rating === 1020, 'quitting while ahead is still a loss'); }
+  // three players: the match goes on, the leaver is rated last when it ends
+  { const store = st(), room = mkRoom(store), cs = [mkConn(), mkConn(), mkConn()];
+    const [A, B, C] = ['a', 'b', 'c'].map((n, i) => room.join(cs[i], { name: n.toUpperCase(), token: T(n) }));
+    for (let i = 0; i < 10; i++) room.tick(1 / 30);
+    room.dm.players.get(A.id).roundWins = 1; room.dm.players.get(B.id).roundWins = 0; room.dm.players.get(C.id).roundWins = 2;
+    room.leave(A.id);
+    ok(room.size === 2 && room.dm.phase !== 'waiting' && rating(store, 'a').games === 0, 'with two players left the match continues (leaver rated at the end)');
+    room.dm.players.get(C.id).roundWins = 3; room._rateMatch();
+    ok(rating(store, 'c').rating > 1000 && rating(store, 'b').rating < 1000 + 1 && rating(store, 'a').rating < rating(store, 'b').rating + 1, 'leaver ends below the others');
+    ok(rating(store, 'a').rating < 1000 && rating(store, 'a').games === 1, 'the leaver lost rating even though they had won a round'); }
+  // leaving after the match is decided, or while only waiting, costs nothing
+  { const store = st(), room = mkRoom(store), ca = mkConn();
+    room.join(ca, { name: 'A', token: T('a') }); room.leave('p1');
+    ok(rating(store, 'a').games === 0 && rating(store, 'a').stats.losses === 0, 'leaving while waiting for an opponent is free'); }
+  // winning one round but losing the match still loses rating (the match is what is rated)
+  { const store = st(), room = mkRoom(store), ca = mkConn(), cb = mkConn();
+    const A = room.join(ca, { name: 'A', token: T('a') }), B = room.join(cb, { name: 'B', token: T('b') });
+    for (let i = 0; i < 10; i++) room.tick(1 / 30);
+    room.dm.players.get(A.id).roundWins = 1; room.dm.players.get(B.id).roundWins = 3; room._rateMatch();
+    ok(rating(store, 'a').rating === 980 && rating(store, 'b').rating === 1020, 'one round won but the match lost = rating lost (match result decides)'); } }
+
 // ---- HTTP API
 { const g = await startGame(0, { profileFile: null });
   const base = `http://127.0.0.1:${g.port}`;

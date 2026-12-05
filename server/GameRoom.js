@@ -78,6 +78,7 @@ export class GameRoom {
     }); this.nextId = 1; this.tickNo = 0;
   }
 
+  leavers = [];
   _newRules() { return this.gg ? new GunGame(this.cfg) : new Deathmatch(this.cfg); }
   get size() { return this.players.size; }
   _broadcast(obj, except = null) { for (const p of this.players.values()) if (p !== except) p.send(obj); }
@@ -103,10 +104,27 @@ export class GameRoom {
     const p = this.players.get(id);
     if (!p) return;
     if (p.key && p.playAcc > 0) this.store.addStats(p.key, { playtime: p.playAcc });
+    // Leaving a match that is under way is a forfeit: the leaver is rated as last place (and gets a loss), so you
+    // can't dodge a defeat by quitting. A match is "under way" from the countdown until its final result.
+    const inMatch = ['countdown', 'live', 'over'].includes(this.dm.phase) && !this.dm.final;
+    const forfeit = inMatch && p.key && this.store?.get(p.key);
+    if (forfeit && !this.leavers.some((l) => l.key === p.key)) { this.leavers.push({ key: p.key, name: p.name }); this._stat(p, { losses: 1 }, true); }
     this.players.delete(id);
     this.dm.removeParticipant(id);
     this._broadcast({ t: 'left', id });
+    // Everybody else left: the last player standing wins by forfeit, so the match ends now (rated) and they go to the lobby.
+    if (this.leavers.length && this.players.size > 0 && this.players.size < this.cfg.minPlayers) { this._endByForfeit(); return; }
+    if (this.players.size === 0) this.leavers = [];
     this._flush();
+  }
+
+  _endByForfeit() {
+    this._rateMatch(true);
+    const winner = [...this.players.values()][0];
+    if (winner) this._stat(winner, { wins: 1, xp: 50 });
+    this._broadcast({ t: 'matchover', winnerId: winner?.id ?? null, forfeit: true });
+    for (const p of [...this.players.values()]) p.conn.close?.(1000);
+    this.dm = this._newRules(); this.leavers = [];
   }
 
   _randomSpawn() { return this.spawns[Math.floor(this.rng() * this.spawns.length)]; }
@@ -308,21 +326,28 @@ export class GameRoom {
   }
 
   /** End of a match: update everyone's rating (FIDE-style Elo, see shared/rating.js) from the final standings. */
-  _rateMatch() {
-    if (!this.store) return;
+  _rateMatch(forfeit = false) {
+    if (!this.store) { this.leavers = []; return; }
     const standings = this.dm.standings();
     const places = placesFromStandings(standings);
-    const rated = [];
-    for (const s of standings) {
-      const p = this.players.get(s.id); const prof = p?.key ? this.store.get(p.key) : null;
-      if (prof) rated.push({ id: s.id, key: p.key, rating: prof.rating, games: prof.games, place: places.get(s.id) });
+    const gone = new Set(this.leavers.map((l) => l.key));
+    const rated = [], seen = new Set();
+    for (const s of standings) {                                   // everyone still here, by final placement (a rejoined leaver doesn't count twice)
+      const p = this.players.get(s.id); const prof = p?.key && !gone.has(p.key) ? this.store.get(p.key) : null;
+      if (prof && !seen.has(p.key)) { seen.add(p.key); rated.push({ id: s.id, key: p.key, rating: prof.rating, games: prof.games, place: places.get(s.id), rounds: s.wins ?? 0 }); }
     }
-    if (rated.length < 2) return;
+    const worst = rated.length ? Math.max(...rated.map((r) => r.place)) + 1 : 1;
+    for (const l of this.leavers) {                                 // everyone who quit: joint last place
+      const prof = this.store.get(l.key);
+      if (prof) rated.push({ id: 'left:' + l.key, key: l.key, rating: prof.rating, games: prof.games, place: worst, left: true });
+    }
+    this.leavers = [];
+    if (rated.length < 2 || !rated.some((r) => !r.left)) return;
     const result = rateMatch(rated);
     for (const r of rated) {
       const { delta, rating } = result.get(r.id);
       const now = this.store.applyRating(r.key, rating);
-      this.players.get(r.id)?.send({ t: 'rating', rating: now.rating, games: now.games, delta, place: r.place, of: rated.length });
+      if (!r.left) this.players.get(r.id)?.send({ t: 'rating', rating: now.rating, games: now.games, delta, place: r.place, of: rated.length, rounds: r.rounds, forfeit: forfeit || undefined });
     }
   }
 

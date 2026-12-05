@@ -304,6 +304,7 @@ try {
 
   // ---- server-side profile: the server's copy (name, loadout, stats) replaces the local one when reachable ----
   let serverProfile = false, ratingNote = '';
+  const seriesLabel = () => (netMode === 'gungame' ? 'LADDERS' : 'ROUNDS');
   async function refreshLeaderboard() { const lb = await fetchLeaderboard(); lobby.setLeaderboard(lb); }
   async function syncProfile() {
     const sp = await fetchServerProfile(profile);
@@ -322,6 +323,21 @@ try {
     el.classList.toggle('on', !!text);
   }
 
+  // ---- other players in the lobby (a social room on the server; offline you just see the empty lobby) ----
+  const lobbyRemote = new RemotePlayers(lobbyScene);
+  let lobbyNet = null, lobbyGen = 0, lobbySendT = 0;
+  function stopLobbyNet() { lobbyGen++; if (lobbyNet) lobbyNet.close(); lobbyNet = null; lobbyRemote.clear(); }
+  function startLobbyNet() {
+    stopLobbyNet(); const gen = lobbyGen; let n;
+    try { n = new Net(); } catch { return; }
+    n.on('lobby', (m) => lobbyRemote.sync(m.players, n.id));
+    n.connect({ mode: 'lobby', name: profile.username, loadout: profile.loadout, token: getToken() }).then((w) => {
+      if (gen !== lobbyGen || mode !== 'lobby') { n.close(); return; }
+      lobbyNet = n; lobbyRemote.sync(w.players || [], n.id);
+      n.on('close', () => { if (lobbyNet === n) { lobbyNet = null; lobbyRemote.clear(); setTimeout(() => { if (mode === 'lobby' && !lobbyNet) startLobbyNet(); }, 3000); } });
+    }).catch(() => { /* server not reachable: lobby stays empty */ });
+  }
+
   function enterLobby() {
     stopOnline();
     mode = 'lobby'; nearSpot = null; dead = false; deathT = 0; gren.clear(); grenadeSim.clear(); player.cancelGrapple?.();
@@ -332,7 +348,7 @@ try {
     player.spawn(lobby.spawn.x, lobby.spawn.y, lobby.spawn.z, lobby.spawn.yaw);
     gfx.camera.fov = BASE_FOV; gfx.camera.updateProjectionMatrix();
     lobby.setStats(profile.stats, profile.rating, profile.games); lobby.setLoadout(profile.loadout); lobby.setUsername(profile.username);
-    refreshLeaderboard();
+    refreshLeaderboard(); startLobbyNet();
     document.body.classList.add('in-lobby'); document.body.classList.remove('in-match', 'dead', 'scoped', 'in-sandbox');
     $('name-card').textContent = profile.username;
     setPrompt('');
@@ -418,7 +434,7 @@ try {
     });
     n.on('correct', (m) => { player.pos[0] = m.x; player.pos[1] = m.y; player.pos[2] = m.z; player.vel[0] = player.vel[1] = player.vel[2] = 0; });
     n.on('profile', (m) => { Object.assign(profile.stats, m.stats); saveProfile(profile); });
-    n.on('rating', (m) => { profile.rating = m.rating; profile.games = m.games; saveProfile(profile); ratingNote = `RATING ${m.rating} (${m.delta >= 0 ? '+' : ''}${m.delta})  -  PLACE ${m.place}/${m.of}`; });
+    n.on('rating', (m) => { profile.rating = m.rating; profile.games = m.games; saveProfile(profile); ratingNote = `RATING ${m.rating} (${m.delta >= 0 ? '+' : ''}${m.delta})  -  PLACE ${m.place}/${m.of}  -  ${m.rounds ?? 0} ${seriesLabel()} WON`; });
     n.on('weapon', (m) => { weapons.setWeapon(1, m.id, t()); weapons.setWeapon(2, null, t()); if (weapons.slot !== 1) weapons.switchTo(1, t()); weapons.refillAll(); });
     n.on('ev', (m) => {
       const e = m.e;
@@ -440,7 +456,7 @@ try {
   }
 
   function enterMatch(id, now) {
-    stopOnline();
+    stopLobbyNet(); stopOnline();
     mode = 'match'; nearSpot = null;
     loadoutOpen = false; document.body.classList.remove('loadout-open');
     gfx.scene = matchScene; matchScene.add(gfx.camera);
@@ -502,6 +518,8 @@ try {
       }
     }
 
+    if (lobbyNet && (lobbySendT -= dt) <= 0) { lobbySendT = 0.1; lobbyNet.send({ t: 'in', x: +player.pos[0].toFixed(2), y: +player.pos[1].toFixed(2), z: +player.pos[2].toFixed(2), yaw: +player.yaw.toFixed(3), cr: player.crouching }); }
+    lobbyRemote.update(dt, now);
     player.applyToCamera(gfx.camera, { pitch: 0, yaw: 0, roll: 0, y: 0 });
     lobby.update(now, dt);
     gfx.render();
