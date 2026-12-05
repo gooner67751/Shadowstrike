@@ -18,5 +18,5 @@ ok(g && g.kind === 'grenade' && Math.abs(g.dist - 5) < 0.2, 'hooks a grenade in 
 ok(grappleHit(world, [person(0, 8)], [{ x: 0, y: 1.5, z: 15 }], o, dir, 45).kind === 'grenade', 'the nearer of grenade and player wins');
 ok(grappleHit(world, [], [{ x: 3, y: 1.5, z: 15 }], o, dir, 45).kind === 'world', 'a grenade off to the side is missed');
 ok(grappleHit(world, [], [{ x: 0, y: 1.5, z: 100 }], [0, 1.6, 20], dir, 45)?.kind !== 'grenade', 'a grenade behind is ignored');
-ok(60 / getWeapon('grappling_hook').fire.rpm <= 1.8, 'grapple cooldown is 1.8 s or less');
+ok(60 / getWeapon('grappling_hook').fire.rpm <= 0.9, 'grapple cooldown is 0.9 s or less');
 console.log(`${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
