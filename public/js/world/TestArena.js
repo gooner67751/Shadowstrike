@@ -142,12 +142,12 @@ export function buildTestArena(scene) {
   strip(0, 6.3, -4.55, 9, 0.08, 0.06);
   strip(0, 6.3, 4.55, 9, 0.08, 0.06);
 
-  // Corner buildings (13.5 x 13.5): all four are ONE big 45-degree ramp up to a flat roof
+  // Corner buildings (13.5 x 13.5): all four are ONE big 45-degree ramp up to a flat roof, with the tall side facing the middle of the map
   const palette = [0x394058, 0x4a3f63, 0x2f4a4e, 0x5a4036, 0x3a4a68, 0x4f4f66, 0x40384f];
   function building(x0, x1, z0, z1, i, color) {
     const w = x1 - x0, d = z1 - z0, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
     if (true) {                                        // big ramp: rise = run (45 degrees), then the roof
-      const h = 5.4, L = h, alongX = i === 1 || i === 3, flip = i === 3 || i === 2;
+      const h = 5.4, L = h, alongX = i === 3, flip = i === 3 || i === 2;
       const long = alongX ? w : d, roofLen = long - L;
       if (alongX) {
         ramp(flip ? x1 : x0, cz, flip ? '-x' : '+x', L, d, 0, h);
