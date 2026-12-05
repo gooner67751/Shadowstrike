@@ -26,6 +26,8 @@ export function loadProfile() {
       utility2: validForSlot('utility2', lo.utility2) ? lo.utility2 : DEFAULT_LOADOUT.utility2,
     },
     stats: { ...DEFAULT_STATS, ...(saved.stats || {}) },
+    rating: Number.isFinite(saved.rating) ? saved.rating : 1000,     // the server's copy is the real one
+    games: Number.isFinite(saved.games) ? saved.games : 0,
   };
   saveProfile(profile);
   return profile;
@@ -65,4 +67,12 @@ export async function pushPrefs(profile) {
 
 export function saveProfile(profile) {
   try { localStorage.setItem(KEY, JSON.stringify(profile)); } catch { /* storage blocked: keep playing */ }
+}
+
+/** The global leaderboard {total, top:[{rank,username,rating,games,wins}], you} or null when the server is unreachable. */
+export async function fetchLeaderboard() {
+  try {
+    const r = await fetch(`${location.protocol}//${location.host}/api/leaderboard`, { headers: { 'X-Token': getToken() } });
+    return r.ok ? await r.json() : null;
+  } catch { return null; }
 }

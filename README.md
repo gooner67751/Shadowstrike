@@ -41,7 +41,7 @@ Open the page, click PLAY, walk around the lobby. Portals start Deathmatch, Gun 
 Chosen at the loadout station (new profiles start with Grappling Hook + Frag Grenade). Press 3 / 4 in a match.
 | Slot | Utility | What it does |
 |---|---|---|
-| 3 | Grappling Hook | Fire at anything up to 80 m away (walls, floor, players, thrown grenades) and be pulled to that point; 0.7 s cooldown |
+| 3 | Grappling Hook | Fire at anything up to 80 m away (walls, floor, players, thrown grenades) and be pulled to that point; 1 s cooldown |
 | 3 | Med Kit | Restores 60 HP over 4 s; one per life; can't be used at full health |
 | 3 | Knife | 55 damage, about 2.4 m reach, blocked by walls |
 | 3 | Shockwave Grenade | Pulse that knocks players back (including you) |
@@ -60,6 +60,10 @@ After changing the arena run `node tools/export-arena.mjs` (the server uses `sha
 - The server owns round rules, health, ammo, fire rate, pickups, grenades and wall-checked hit detection from the player's real eye height.
 - Movement is computed on the client but validated (`shared/movement.js`): speed, walls (swept), flying/hovering, crouch speed. Illegal moves are snapped back. After a grapple or shockwave the server briefly allows higher speed.
 - Not implemented: lag compensation.
+
+## Rating and leaderboard
+Online Deathmatch and Gun Game matches are rated with the chess (FIDE) Elo formula (`shared/rating.js`): everyone starts at 1000, expected score `1 / (1 + 10^((Rb - Ra) / 400))`, K = 40 for the first 30 rated games, then 20 (10 from 2400). A match with more than two players counts as a round robin: every pair is a game decided by final placement, and your change is the average over your opponents. The match winner is whoever reaches 3 round wins (placement follows the standings). Leaving a match early is not rated. Offline modes are never rated.
+The rating shows on the stats board (east wall of the lobby) and a global top-10 board hangs on the south wall (`GET /api/leaderboard` returns the top 50 plus your own rank). Ratings live in the profile file, so on Render's free plan they reset when the service restarts.
 
 ## Profiles
 Name, loadout and lifetime stats are stored on the server (`data/profiles.json`, or `PROFILE_FILE`). Only the server changes stats. There are no passwords: each browser keeps a random token and the server stores only its hash. Clearing browser data = new profile.

@@ -5,6 +5,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { validForSlot, DEFAULT_LOADOUT } from '../shared/weapons.js';
+import { START_RATING, MIN_RATING } from '../shared/rating.js';
 
 export const STAT_KEYS = ['kills', 'deaths', 'wins', 'losses', 'damage', 'playtime', 'xp'];
 const MAX_PROFILES = 20000;
@@ -38,7 +39,9 @@ export class ProfileStore {
 
   _clean(v) {
     const stats = {}; for (const k of STAT_KEYS) stats[k] = Number.isFinite(v?.stats?.[k]) && v.stats[k] >= 0 ? v.stats[k] : 0;
-    return { username: cleanUsername(v?.username) || 'Player', loadout: cleanLoadout(v?.loadout), stats, created: v?.created || Date.now() };
+    const rating = Number.isFinite(v?.rating) ? Math.max(MIN_RATING, Math.round(v.rating)) : START_RATING;
+    const games = Number.isFinite(v?.games) && v.games > 0 ? Math.floor(v.games) : 0;
+    return { username: cleanUsername(v?.username) || 'Player', loadout: cleanLoadout(v?.loadout), stats, rating, games, created: v?.created || Date.now() };
   }
 
   get size() { return this.map.size; }
@@ -71,6 +74,23 @@ export class ProfileStore {
     this._touch(); return p.stats;
   }
 
+  /** Record a rated match result (only the server calls this). */
+  applyRating(key, newRating) {
+    const p = this.map.get(key); if (!p) return null;
+    p.rating = Math.max(MIN_RATING, Math.round(newRating)); p.games += 1;
+    this._touch(); return { rating: p.rating, games: p.games };
+  }
+
+  /** Global leaderboard: everyone with at least one rated game, best rating first. */
+  leaderboard(limit = 50, myKey = null) {
+    const rows = [...this.map.entries()].filter(([, p]) => p.games > 0)
+      .sort((a, b) => b[1].rating - a[1].rating || b[1].games - a[1].games || a[1].username.localeCompare(b[1].username));
+    const row = ([k, p], i) => ({ rank: i + 1, username: p.username, rating: p.rating, games: p.games, wins: p.stats.wins, ...(k === myKey ? { you: true } : {}) });
+    const top = rows.slice(0, limit).map(row);
+    const mi = myKey ? rows.findIndex(([k]) => k === myKey) : -1;
+    return { total: rows.length, top, you: mi >= 0 ? row(rows[mi], mi) : null };
+  }
+
   _touch() { this.dirty = true; if (this.file && !this.timer) { this.timer = setTimeout(() => { this.timer = null; this.flush(); }, 3000); this.timer.unref?.(); } }
 
   flush() {
@@ -86,4 +106,4 @@ export class ProfileStore {
   close() { if (this.timer) { clearTimeout(this.timer); this.timer = null; } this.flush(); }
 }
 
-export function publicProfile(p) { return { username: p.username, loadout: p.loadout, stats: p.stats }; }
+export function publicProfile(p) { return { username: p.username, loadout: p.loadout, stats: p.stats, rating: p.rating, games: p.games }; }

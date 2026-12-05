@@ -8,6 +8,7 @@ import { GunGame } from '../shared/modes/GunGame.js';
 import { WeaponState } from '../shared/weaponState.js';
 import { getWeapon, validForSlot, isPlayableUtility, DEFAULT_LOADOUT } from '../shared/weapons.js';
 import { normalize, fireRays, spreadFor, resolveShot, damageFor, playerHitboxes, grappleHit } from '../shared/combat.js';
+import { rateMatch, placesFromStandings } from '../shared/rating.js';
 import { MoveValidator } from '../shared/movement.js';
 import { GrenadeSystem } from '../shared/projectiles.js';
 import { Pickups, findPickupSpots, evadeChance, PICKUPS, MAX_HP } from '../shared/pickups.js';
@@ -306,6 +307,25 @@ export class GameRoom {
     if (st && !quiet) p.send({ t: 'profile', stats: st });
   }
 
+  /** End of a match: update everyone's rating (FIDE-style Elo, see shared/rating.js) from the final standings. */
+  _rateMatch() {
+    if (!this.store) return;
+    const standings = this.dm.standings();
+    const places = placesFromStandings(standings);
+    const rated = [];
+    for (const s of standings) {
+      const p = this.players.get(s.id); const prof = p?.key ? this.store.get(p.key) : null;
+      if (prof) rated.push({ id: s.id, key: p.key, rating: prof.rating, games: prof.games, place: places.get(s.id) });
+    }
+    if (rated.length < 2) return;
+    const result = rateMatch(rated);
+    for (const r of rated) {
+      const { delta, rating } = result.get(r.id);
+      const now = this.store.applyRating(r.key, rating);
+      this.players.get(r.id)?.send({ t: 'rating', rating: now.rating, games: now.games, delta, place: r.place, of: rated.length });
+    }
+  }
+
   _flush() { this._flushWith(this.dm.update(0)); }
 
   _recordEvent(e) {
@@ -331,6 +351,7 @@ export class GameRoom {
         if (k && k.alive && id) { k.slots[1] = new WeaponState(getWeapon(id)); k.slot = 1; k.slots[1].equip(this.time); k.send({ t: 'weapon', id }); }
       }
       if (e.type === 'seriesOver') {                                // someone reached 3 wins: everyone goes back to the lobby
+        this._rateMatch();
         this._broadcast({ t: 'matchover', winnerId: e.winnerId });
         for (const p of [...this.players.values()]) p.conn.close?.(1000);
         this.dm = this._newRules();

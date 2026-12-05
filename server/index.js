@@ -53,6 +53,7 @@ export function createServer(store = null) {
   return http.createServer((req, res) => {
     try {
       const urlPath = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+      if (urlPath === '/api/leaderboard') { if (!store) return json(res, 404, { error: 'profiles disabled' }); return json(res, 200, store.leaderboard(50, ProfileStore.keyFor(req.headers['x-token']))); }
       if (urlPath === '/api/profile') { if (!store) return json(res, 404, { error: 'profiles disabled' }); return handleProfileApi(store, req, res); }
       // /shared/* is served from the shared folder, everything else from /public.
       const isShared = urlPath.startsWith('/shared/');

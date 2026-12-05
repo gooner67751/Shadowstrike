@@ -14,7 +14,7 @@ import { Sfx } from './audio/Sfx.js';
 import { loadSettings } from './settings/Settings.js';
 import { SettingsUI, toggleFullscreen } from './settings/SettingsUI.js';
 import { buildLobby } from './world/Lobby.js';
-import { loadProfile, saveProfile, getToken, fetchServerProfile, pushPrefs } from './profile/Profile.js';
+import { loadProfile, saveProfile, getToken, fetchServerProfile, fetchLeaderboard, pushPrefs } from './profile/Profile.js';
 import { LoadoutUI } from './ui/LoadoutUI.js';
 import { PRIMARIES, SECONDARIES, DEFAULT_LOADOUT } from '../../shared/weapons.js';
 import { Deathmatch, assignSpawns } from '../../shared/modes/Deathmatch.js';
@@ -303,13 +303,15 @@ try {
   document.addEventListener('keydown', (e) => { if (e.code === 'Escape' && loadoutOpen) closeLoadout(false); });
 
   // ---- server-side profile: the server's copy (name, loadout, stats) replaces the local one when reachable ----
-  let serverProfile = false;
+  let serverProfile = false, ratingNote = '';
+  async function refreshLeaderboard() { const lb = await fetchLeaderboard(); lobby.setLeaderboard(lb); }
   async function syncProfile() {
     const sp = await fetchServerProfile(profile);
     if (!sp) return false;
     profile.username = sp.username; Object.assign(profile.loadout, sp.loadout); Object.assign(profile.stats, sp.stats);
+    if (Number.isFinite(sp.rating)) { profile.rating = sp.rating; profile.games = sp.games || 0; }
     saveProfile(profile); serverProfile = true;
-    if (mode === 'lobby') { lobby.setStats(profile.stats); lobby.setLoadout(profile.loadout); lobby.setUsername(profile.username); $('name-card').textContent = profile.username; }
+    if (mode === 'lobby') { lobby.setStats(profile.stats, profile.rating, profile.games); lobby.setLoadout(profile.loadout); lobby.setUsername(profile.username); $('name-card').textContent = profile.username; }
     return true;
   }
   syncProfile();
@@ -329,7 +331,8 @@ try {
     player.world = lobby.world;
     player.spawn(lobby.spawn.x, lobby.spawn.y, lobby.spawn.z, lobby.spawn.yaw);
     gfx.camera.fov = BASE_FOV; gfx.camera.updateProjectionMatrix();
-    lobby.setStats(profile.stats); lobby.setLoadout(profile.loadout); lobby.setUsername(profile.username);
+    lobby.setStats(profile.stats, profile.rating, profile.games); lobby.setLoadout(profile.loadout); lobby.setUsername(profile.username);
+    refreshLeaderboard();
     document.body.classList.add('in-lobby'); document.body.classList.remove('in-match', 'dead', 'scoped', 'in-sandbox');
     $('name-card').textContent = profile.username;
     setPrompt('');
@@ -415,13 +418,14 @@ try {
     });
     n.on('correct', (m) => { player.pos[0] = m.x; player.pos[1] = m.y; player.pos[2] = m.z; player.vel[0] = player.vel[1] = player.vel[2] = 0; });
     n.on('profile', (m) => { Object.assign(profile.stats, m.stats); saveProfile(profile); });
+    n.on('rating', (m) => { profile.rating = m.rating; profile.games = m.games; saveProfile(profile); ratingNote = `RATING ${m.rating} (${m.delta >= 0 ? '+' : ''}${m.delta})  -  PLACE ${m.place}/${m.of}`; });
     n.on('weapon', (m) => { weapons.setWeapon(1, m.id, t()); weapons.setWeapon(2, null, t()); if (weapons.slot !== 1) weapons.switchTo(1, t()); weapons.refillAll(); });
     n.on('ev', (m) => {
       const e = m.e;
       if (e.type === 'elimination') dmHud.feed(e, n.id);
       else if (e.type === 'roundStart' || e.type === 'start') sfx.respawn();
       else if (e.type === 'seriesEnd') seriesWinner = e.winnerName;
-      else if (e.type === 'seriesOver') { netNotice = `MATCH OVER - ${seriesWinner ?? 'SOMEONE'} REACHED 3 WINS`; enterLobby(); netNoticeUntil = last + 5; }
+      else if (e.type === 'seriesOver') { netNotice = `MATCH OVER - ${seriesWinner ?? 'SOMEONE'} REACHED 3 WINS` + (ratingNote ? '  |  ' + ratingNote : ''); ratingNote = ''; enterLobby(); netNoticeUntil = last + 5; }
       // (kills / wins / XP are recorded by the server, which sends a 'profile' message with the new totals)
     });
     n.on('boom', (m) => { gren.boom(m); sfx.boom(m.kind, 1 - Math.hypot(m.pos[0] - player.pos[0], m.pos[2] - player.pos[2]) / 45); });

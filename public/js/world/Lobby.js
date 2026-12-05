@@ -23,7 +23,7 @@ function canvasTexture(w, h, draw) {
 }
 function setTexture(mesh, tex) { mesh.material.map?.dispose?.(); mesh.material.map = tex; mesh.material.needsUpdate = true; }
 
-export function buildLobby(scene, { loadout, username, stats }) {
+export function buildLobby(scene, { loadout, username, stats, rating = 1000, games = 0 }) {
   const world = new CollisionWorld();
   const group = new THREE.Group();
   scene.add(group);
@@ -130,6 +130,10 @@ export function buildLobby(scene, { loadout, username, stats }) {
   const screenR = new THREE.Mesh(new THREE.PlaneGeometry(9, 6), new THREE.MeshBasicMaterial({ transparent: true }));
   screenR.rotation.y = -Math.PI / 2; screenR.position.set(23.93, 4.2, 0); group.add(screenR);
 
+  // ---- leaderboard (south wall, behind the spawn point) -------------------------------------------------
+  const screenB = new THREE.Mesh(new THREE.PlaneGeometry(14, 9), new THREE.MeshBasicMaterial({ transparent: true }));
+  screenB.rotation.y = Math.PI; screenB.position.set(0, 5, 23.93); group.add(screenB);
+
   // ---- mannequin (your character) -----------------------------------------------------------
   const plinthY = 0.25;
   const plinth = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.2, plinthY, 36), std(0x1d2438));
@@ -153,7 +157,7 @@ export function buildLobby(scene, { loadout, username, stats }) {
   tag.scale.set(2.6, 0.5, 1); tag.position.set(0, 2.45, -6); group.add(tag);
 
   // ---- content that depends on the player's profile ------------------------------------------------
-  const state = { loadout, username, stats };
+  const state = { loadout, username, stats, rating, games, board: null };
   const prettyTime = (s) => (s >= 3600 ? Math.floor(s / 3600) + 'h ' : '') + Math.floor((s % 3600) / 60) + 'm';
 
   function refreshTag() {
@@ -171,17 +175,18 @@ export function buildLobby(scene, { loadout, username, stats }) {
   function refreshStats() {
     const s = state.stats, lv = levelFromXp(s.xp || 0);
     const rows = [
-      ['LEVEL', lv.level + `   (${Math.floor(lv.into)}/${lv.needed} XP)`], ['KILLS', s.kills], ['DEATHS', s.deaths],
+      ['RATING', state.rating + (state.games < 30 ? '  (provisional)' : '')], ['LEVEL', lv.level + `   (${Math.floor(lv.into)}/${lv.needed} XP)`], ['KILLS', s.kills], ['DEATHS', s.deaths],
       ['K/D', s.deaths ? (s.kills / s.deaths).toFixed(2) : s.kills.toFixed(2)], ['WINS', s.wins], ['LOSSES', s.losses],
       ['TOTAL DAMAGE', Math.round(s.damage)], ['PLAYTIME', prettyTime(s.playtime)],
     ];
+    // 9 rows now: tighter spacing
     setTexture(screenR, canvasTexture(1024, 683, (g, w, h) => {
       g.fillStyle = 'rgba(10,7,18,0.85)'; g.fillRect(0, 0, w, h);
       g.fillStyle = '#a06bff'; g.fillRect(0, 0, w, 8);
       g.textAlign = 'left'; g.fillStyle = '#e6ebf5'; g.font = '800 54px "Segoe UI", system-ui, sans-serif'; g.fillText('PLAYER STATS', 40, 90);
       g.fillStyle = '#8892a6'; g.font = '600 30px "Segoe UI", system-ui, sans-serif'; g.fillText(state.username, 40, 132);
       rows.forEach(([k, v], i) => {
-        const y = 200 + i * 56;
+        const y = 190 + i * 52;
         g.fillStyle = '#8892a6'; g.font = '600 32px "Segoe UI", system-ui, sans-serif'; g.textAlign = 'left'; g.fillText(k, 40, y);
         g.fillStyle = '#e6ebf5'; g.font = '700 36px "Segoe UI", system-ui, sans-serif'; g.textAlign = 'right'; g.fillText(String(v), w - 40, y);
       });
@@ -210,7 +215,30 @@ export function buildLobby(scene, { loadout, username, stats }) {
       g.fillText('UTILITY 1: ' + (state.loadout.utility1 || 'empty') + '    UTILITY 2: ' + (state.loadout.utility2 || 'empty'), 40, 440);
     }));
   }
-  refreshTag(); refreshStats(); refreshLoadout();
+  function refreshBoard() {
+    const b = state.board;
+    setTexture(screenB, canvasTexture(1024, 658, (g, w, h) => {
+      g.fillStyle = 'rgba(10,7,18,0.88)'; g.fillRect(0, 0, w, h);
+      g.fillStyle = '#a06bff'; g.fillRect(0, 0, w, 8);
+      g.textAlign = 'left'; g.fillStyle = '#e6ebf5'; g.font = '800 50px "Segoe UI", system-ui, sans-serif'; g.fillText('GLOBAL LEADERBOARD', 36, 76);
+      g.fillStyle = '#8892a6'; g.font = '600 24px "Segoe UI", system-ui, sans-serif';
+      g.fillText('Elo rating (chess/FIDE formula), updated after every online match', 36, 110);
+      const cols = [36, 110, 640, 820]; g.font = '700 22px "Segoe UI", system-ui, sans-serif';
+      ['#', 'PLAYER', 'RATING', 'GAMES'].forEach((t, i) => { g.textAlign = i >= 2 ? 'right' : 'left'; g.fillText(t, i === 2 ? 760 : i === 3 ? 980 : cols[i], 150); });
+      if (!b) { g.textAlign = 'center'; g.fillStyle = '#8892a6'; g.font = '600 30px "Segoe UI", system-ui, sans-serif'; g.fillText('Leaderboard unavailable (server not reachable)', w / 2, 340); return; }
+      if (!b.top.length) { g.textAlign = 'center'; g.fillStyle = '#8892a6'; g.font = '600 30px "Segoe UI", system-ui, sans-serif'; g.fillText('No rated matches yet - finish an online match!', w / 2, 340); }
+      const show = b.top.slice(0, 10);
+      const draw = (r, y, hi) => {
+        if (hi) { g.fillStyle = 'rgba(160,107,255,0.22)'; g.fillRect(24, y - 30, w - 48, 40); }
+        g.fillStyle = r.rank <= 3 ? ['#ffd24a', '#cfd6e4', '#d79b6a'][r.rank - 1] : '#e6ebf5'; g.font = '700 28px "Segoe UI", system-ui, sans-serif';
+        g.textAlign = 'left'; g.fillText(String(r.rank), cols[0], y); g.fillText(r.username, cols[1], y);
+        g.textAlign = 'right'; g.fillText(String(r.rating), 760, y); g.fillStyle = '#8892a6'; g.fillText(String(r.games), 980, y);
+      };
+      show.forEach((r, i) => draw(r, 192 + i * 42, r.you));
+      if (b.you && b.you.rank > show.length) { g.fillStyle = '#8892a6'; g.textAlign = 'left'; g.fillText('...', cols[1], 192 + 10 * 42 - 6); draw(b.you, 192 + 10 * 42 + 20, true); }
+    }));
+  }
+  refreshTag(); refreshStats(); refreshLoadout(); refreshBoard();
 
   // ---- API ---------------------------------------------------------------------------------------
   return {
@@ -220,7 +248,8 @@ export function buildLobby(scene, { loadout, username, stats }) {
     stations: { loadout: { id: 'loadout', name: 'LOADOUT STATION', x: -19, z: 2, r: 4.2 } },
     setLoadout(l) { state.loadout = l; refreshLoadout(); },
     setUsername(n) { state.username = n; refreshTag(); refreshStats(); },
-    setStats(s) { state.stats = s; refreshTag(); refreshStats(); },
+    setStats(s, rating, games) { state.stats = s; if (Number.isFinite(rating)) { state.rating = rating; state.games = games || 0; } refreshTag(); refreshStats(); },
+    setLeaderboard(b) { state.board = b; refreshBoard(); },
     update(t, dt) {
       for (const f of portalFx) { f.tex.offset.y -= dt * 0.25; f.ring.material.opacity = 0.28 + 0.12 * Math.sin(t * 2.2); }
       previews.rotation.y = t * 0.8;
