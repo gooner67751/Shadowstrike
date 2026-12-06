@@ -13,7 +13,7 @@ for (const w of WEAPON_LIST) {
 ok(weaponStatRows(WEAPON_LIST.find((w) => w.id === 'shotgun'))[6][2] === '1 shot', 'shotgun shows a 1-shot kill');
 
 // ---- utilities catalog
-ok(UTILITIES.length === 8 && UTILITIES.every((u) => u.implemented), 'all 8 utilities are usable');
+ok(UTILITIES.length === 7 && UTILITIES.every((u) => u.implemented), 'all 7 utilities are usable');
 ok(validForSlot('utility1', 'knife') && !validForSlot('utility2', 'knife') && validForSlot('utility2', 'frag_grenade'), 'utility slot rules');
 ok(validForSlot('primary', 'sniper') && !validForSlot('primary', 'pistol') && !validForSlot('secondary', 'nope'), 'weapon slot rules');
 
@@ -48,7 +48,7 @@ const p2 = loadProfile();
 ok(p2.loadout.primary === 'sniper' && p2.loadout.utility2 === 'flash_grenade' && p2.username === 'Shade', 'loadout + username persist across loads');
 store['arena-strike.profile.v1'] = JSON.stringify({ username: '   ', loadout: { primary: 'pistol', secondary: 'xx', utility1: 'frag_grenade', utility2: 5 }, stats: { kills: 7 } });
 const p3 = loadProfile();
-ok(p3.loadout.primary === 'assault_rifle' && p3.loadout.secondary === 'pistol' && p3.loadout.utility1 === 'grappling_hook' && p3.loadout.utility2 === 'frag_grenade', 'corrupt/wrong-slot saved loadout is sanitised');
+ok(p3.loadout.primary === 'assault_rifle' && p3.loadout.secondary === 'pistol' && p3.loadout.utility1 === 'knife' && p3.loadout.utility2 === 'frag_grenade', 'corrupt/wrong-slot saved loadout is sanitised');
 ok(p3.stats.kills === 7 && p3.stats.deaths === 0, 'saved stats kept, missing ones defaulted');
 store['arena-strike.profile.v1'] = '{not json';
 ok(loadProfile().loadout.primary === 'assault_rifle', 'unparseable save falls back to defaults');

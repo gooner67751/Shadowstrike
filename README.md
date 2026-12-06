@@ -12,7 +12,7 @@ Open the page, click PLAY, walk around the lobby. Portals start Deathmatch, Gun 
 
 ## Game modes
 - **Deathmatch (online):** needs 2 players in the room (until then a "WAITING FOR PLAYERS" screen). Last player alive wins the round; first to 3 round wins ends the match and everyone returns to the lobby. Joining mid-round = spectate until the next round.
-- **Gun Game (online):** ladder of all 10 weapons. A kill promotes you; a death drops you one level and respawns you after 3 s; a kill with the last weapon wins the round. Like Deathmatch, the first to 3 round wins ends the match.
+- **Gun Game (online):** ladder of 10 weapons (the Ricochet replaced the LMG). A kill promotes you; a death drops you one level and respawns you after 3 s; a kill with the last weapon wins the round. Like Deathmatch, the first to 3 round wins ends the match.
 - **Sandbox (offline):** infinite ammo, free weapon swaps (P / O), live damage stats (Y resets, G toggles moving dummies).
 - If the server can't be reached, Deathmatch and Gun Game fall back to **offline practice against stationary stand-in targets** (clearly labelled on screen). They do not move or shoot.
 
@@ -37,11 +37,14 @@ Open the page, click PLAY, walk around the lobby. Portals start Deathmatch, Gun 
 - **Hitboxes** (head and body) shrink when crouching, identically on server and client. Dead players can't be hit and shots only count in a live round.
 - **Pickups (online):** 2 ammo crates (+20 ammo) and 1 armor piece lie around the map. A taken crate returns after 90 s, armor after 150 s, somewhere else; everything is re-scattered each round. Armor: up to 5 pieces, lost on death; each piece gives an 8% chance (max 40%) that a hit only does half damage. Tunables: `shared/pickups.js`.
 
+## Grappling Hook and Ricochet
+- **Grappling Hook** is a *primary* choice (it replaced the LMG). Fire at anything up to 60 m away (walls, floor, players, thrown grenades) and be pulled to that point; 2.3 s cooldown. It does no damage, so a player who picks it has no gun in slot 1.
+- **Ricochet** is a *secondary* gun: slow glowing bullets (60 m/s, 24 damage, x1.5 head) that bounce off walls and the floor. A bullet disappears after 4 bounces or 6 s. Your own bullet can hit you once it has bounced. Simulated by the server online (same code offline in `shared/projectiles.js`).
+
 ## Utilities
-Chosen at the loadout station (new profiles start with Grappling Hook + Frag Grenade). Press 3 / 4 in a match.
+Chosen at the loadout station (new profiles start with Knife + Frag Grenade). Press 3 / 4 in a match.
 | Slot | Utility | What it does |
 |---|---|---|
-| 3 | Grappling Hook | Fire at anything up to 60 m away (walls, floor, players, thrown grenades) and be pulled to that point; 2.3 s cooldown |
 | 3 | Med Kit | Restores 60 HP over 4 s; one per life; can't be used at full health |
 | 3 | Knife | 55 damage, about 2.4 m reach, blocked by walls |
 | 3 | Shockwave Grenade | Pulse that knocks players back (including you) |

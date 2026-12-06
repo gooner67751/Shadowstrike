@@ -161,7 +161,7 @@ ok(Math.abs(globalThis.window.__arena && 0) === 0, 'scoped ok'); key('ShiftLeft'
 ok(!document.body.classList.contains('scoped'), 'scope overlay hides when releasing ADS');
 
 // player damage, death, respawn
-const h0 = A.health.hp; tap('KeyH'); run(0.2);
+A.health.reset(); run(0.1); const h0 = A.health.hp; tap('KeyH'); run(0.2);
 ok(A.health.hp === h0 - 25 && els['hp-num'].textContent === '225', 'H hurts the player and the HUD updates');
 ok(parseFloat(els.vignette.style.opacity) > 0.1, 'damage vignette flashes');
 A.damagePlayer(600); run(0.2);

@@ -21,10 +21,10 @@ export class GrenadeFx {
     for (const g of list) {
       let m = this.flying.get(g.id);
       if (!m) {
-        m = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 8), new THREE.MeshStandardMaterial({ color: GRENADES[g.k]?.color ?? 0x888888, roughness: 0.5, metalness: 0.3, emissive: GRENADES[g.k]?.color ?? 0, emissiveIntensity: 0.25 }));
+        m = g.k === 'bullet' ? new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), new THREE.MeshBasicMaterial({ color: 0xff4fd8 })) : new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 8), new THREE.MeshStandardMaterial({ color: GRENADES[g.k]?.color ?? 0x888888, roughness: 0.5, metalness: 0.3, emissive: GRENADES[g.k]?.color ?? 0, emissiveIntensity: 0.25 }));
         this.group.add(m); this.flying.set(g.id, m);
       }
-      m.position.set(g.x, g.y, g.z);
+      m.position.set(g.x, g.y, g.z); m.userData.v = g.k === 'bullet' ? [g.vx || 0, g.vy || 0, g.vz || 0] : null;
     }
   }
 
@@ -91,6 +91,7 @@ export class GrenadeFx {
   }
 
   update(dt) {
+    for (const m of this.flying.values()) { const v = m.userData.v; if (v) m.position.set(m.position.x + v[0] * dt, m.position.y + v[1] * dt, m.position.z + v[2] * dt); }   // bullets glide between snapshots
     for (let i = this.live.length - 1; i >= 0; i--) {
       const e = this.live[i]; e.age += dt;
       if (e.age >= e.life) { for (const m of e.meshes) this.group.remove(m); this.live.splice(i, 1); continue; }

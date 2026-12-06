@@ -4,7 +4,7 @@
 //   countdown -> live -> over -> (countdown, fresh ladder)
 
 export const GG_LADDER = [
-  'assault_rifle', 'smg', 'shotgun', 'burst_rifle', 'lmg', 'sniper', 'pistol', 'machine_pistol', 'revolver', 'hand_cannon',
+  'assault_rifle', 'smg', 'shotgun', 'burst_rifle', 'ricochet', 'sniper', 'pistol', 'machine_pistol', 'revolver', 'hand_cannon',
 ];
 export const GG_DEFAULTS = { countdown: 3, endDelay: 7, minPlayers: 2, winsToWin: 3, ladder: GG_LADDER };
 

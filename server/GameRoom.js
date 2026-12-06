@@ -54,7 +54,7 @@ class ServerPlayer {
   send(obj) { try { this.conn.send(JSON.stringify(obj)); } catch { /* socket gone */ } }
 }
 
-const GRENADE_NAMES = { frag: 'Frag Grenade', shockwave: 'Shockwave Grenade', incendiary: 'Incendiary Grenade', smoke: 'Smoke Grenade', flash: 'Flash Grenade' };
+const GRENADE_NAMES = { bounce: 'Ricochet', frag: 'Frag Grenade', shockwave: 'Shockwave Grenade', incendiary: 'Incendiary Grenade', smoke: 'Smoke Grenade', flash: 'Flash Grenade' };
 
 export class GameRoom {
   /** @param {{world:object, spawns:{x,y,z,yaw}[], mode?:'deathmatch'|'gungame', rng?:()=>number, dm?:object}} o */
@@ -276,6 +276,12 @@ export class GameRoom {
     }
     const spread = spreadFor(def, { ads: p.adsT, bloom: p.bloom, speedRatio: p.speedRatio, onGround: p.onGround, crouching: p.crouch });
     const dirs = fireRays(def, p.in.dir, spread, this.rng);
+    if (def.bounce) {                                   // Ricochet: a slow bullet the grenade simulation moves and bounces
+      p.bloom = Math.min(def.spread.max, p.bloom + def.spread.perShot);
+      this.grenades.shoot(p.id, origin, normalize(dirs[0]), { ...def.bounce, damage: def.damage, headMult: def.headMult });
+      this._broadcast({ t: 'shot', id: p.id, o: origin.map((v) => +v.toFixed(2)), ends: [], w: def.id }, p);
+      return;
+    }
     const targets = [...this.players.values()].filter((t) => t !== p && t.alive);
     p.bloom = Math.min(def.spread.max, p.bloom + def.spread.perShot);
     const per = new Map(), ends = [];

@@ -32,7 +32,7 @@ export class GrenadeSystem {
    */
   constructor({ world, getTargets, hooks = {} }) {
     this.world = world; this.getTargets = getTargets; this.hooks = hooks;
-    this.projs = []; this.zones = []; this.nextId = 1; this.time = 0;
+    this.projs = []; this.zones = []; this.bullets = []; this.nextId = 1; this.time = 0;
   }
 
   /** Throw a grenade from `origin` along unit vector `dir`. Returns its id. */
@@ -48,10 +48,51 @@ export class GrenadeSystem {
     return id;
   }
 
+  /** Fire a bouncing bullet (the Ricochet). `b` = { speed, bounces, life, damage, headMult }. Returns its id. */
+  shoot(ownerId, origin, dir, b) {
+    const id = this.nextId++;
+    this.bullets.push({ id, ownerId, age: 0, bounces: 0, max: b.bounces, life: b.life, damage: b.damage, headMult: b.headMult || 1,
+      pos: [origin[0] + dir[0] * 0.4, origin[1] + dir[1] * 0.4, origin[2] + dir[2] * 0.4], vel: [dir[0] * b.speed, dir[1] * b.speed, dir[2] * b.speed] });
+    return id;
+  }
+
+  _bullets(h) {
+    for (const p of [...this.bullets]) {
+      p.age += h;
+      if (p.age >= p.life) { this._kill(p); continue; }
+      const sp = len(p.vel), dir = [p.vel[0] / sp, p.vel[1] / sp, p.vel[2] / sp], dist = sp * h;
+      const wall = this.world.raycast(p.pos, dir, dist);
+      const wallT = wall && wall.dist <= dist ? wall.dist : Infinity;
+      const floorT = dir[1] < 0 && p.pos[1] + dir[1] * dist < 0.05 ? Math.max(0, (p.pos[1] - 0.05) / -dir[1]) : Infinity;
+      // players first: a bullet that has not bounced yet cannot hit its owner
+      let best = Math.min(wallT, floorT), who = null, zone = null;
+      for (const t of this.getTargets()) {
+        if (!t.alive || (t.id === p.ownerId && p.bounces === 0)) continue;
+        for (const b of playerHitboxes(t.pos[0], t.pos[1], t.pos[2], !!t.crouch)) {
+          const x = rayAABB(p.pos, dir, b.min, b.max, Math.min(dist, best));
+          if (x >= 0 && x < best) { best = x; who = t; zone = b.zone; }
+        }
+      }
+      if (who) {
+        this.hooks.damage?.(who.id, Math.max(1, Math.round(p.damage * (zone === 'head' ? p.headMult : 1))), p.ownerId, 'bounce');
+        this._kill(p); continue;
+      }
+      if (best === Infinity) { for (let a = 0; a < 3; a++) p.pos[a] += p.vel[a] * h; if (p.pos[1] > 80 || Math.abs(p.pos[0]) > 200 || Math.abs(p.pos[2]) > 200) this._kill(p); continue; }
+      // bounce: reflect the velocity about the surface normal
+      const n = wallT <= floorT ? wall.normal : [0, 1, 0];
+      for (let a = 0; a < 3; a++) p.pos[a] += dir[a] * Math.max(0, best - 0.02);
+      const vn = p.vel[0] * n[0] + p.vel[1] * n[1] + p.vel[2] * n[2];
+      for (let a = 0; a < 3; a++) p.vel[a] -= 2 * vn * n[a];
+      for (let a = 0; a < 3; a++) p.pos[a] += n[a] * 0.03;
+      if (++p.bounces > p.max) this._kill(p);                        // 4 bounces, then it is gone
+    }
+  }
+  _kill(p) { const i = this.bullets.indexOf(p); if (i >= 0) this.bullets.splice(i, 1); }
+
   update(dt, now = this.time + dt) {
     this.time = now;
     let left = dt;
-    while (left > 1e-6) { const h = Math.min(left, 1 / 60); this._step(h); left -= h; }
+    while (left > 1e-6) { const h = Math.min(left, 1 / 60); this._step(h); this._bullets(h); left -= h; }
     this._zones(dt);
   }
 
@@ -184,6 +225,9 @@ export class GrenadeSystem {
   }
 
   /** Snapshot of live grenades (for rendering / network). */
-  list() { return this.projs.map((p) => ({ id: p.id, k: p.kind, x: p.pos[0], y: p.pos[1], z: p.pos[2] })); }
-  clear() { this.projs.length = 0; this.zones.length = 0; }
+  list() {
+    return [...this.projs.map((p) => ({ id: p.id, k: p.kind, x: p.pos[0], y: p.pos[1], z: p.pos[2] })),
+      ...this.bullets.map((p) => ({ id: 'b' + p.id, k: 'bullet', x: p.pos[0], y: p.pos[1], z: p.pos[2], vx: +p.vel[0].toFixed(1), vy: +p.vel[1].toFixed(1), vz: +p.vel[2].toFixed(1) }))];
+  }
+  clear() { this.projs.length = 0; this.zones.length = 0; this.bullets.length = 0; }
 }

@@ -28,7 +28,7 @@ function holdFire(id, secs, stepMs = 4) {
   for (; t < 10 + secs; t += stepMs / 1000) { ws.update(t); shots.push(...ws.pollFire(t, true).shots); if (ws.mag === 0) ws.mag = ws.def.mag; }
   return shots;
 }
-for (const id of ['assault_rifle', 'smg', 'lmg', 'machine_pistol']) {
+for (const id of ['assault_rifle', 'smg', 'machine_pistol']) {
   const rpm = getWeapon(id).fire.rpm;
   for (const step of [4, 16, 50]) {   // 250 fps, 60 fps, 20 fps: cadence must not depend on frame rate
     const n = holdFire(id, 2, step).length;

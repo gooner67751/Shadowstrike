@@ -97,6 +97,7 @@ try {
       sfx.throwGrenade(); vm.onFire(def, 0);
       if (!net) grenadeSim.throw('me', kind, origin, dir);          // online, the server throws it (and tells everyone)
     },
+    onBounce: ({ def, origin, dir }) => { if (!net) grenadeSim.shoot('me', origin, dir, { ...def.bounce, damage: def.damage, headMult: def.headMult }); },   // online, the server fires it
     onGrapple: ({ def, origin, dir }) => {
       vm.onFire(def, 0);
       const hit = grappleHit(arena.world, weapons.targets, net ? gren.lastList : grenadeSim.list(), origin, dir, def.grapple.range, me);   // walls, floor, players and grenades

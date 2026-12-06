@@ -160,6 +160,14 @@ export class WeaponManager {
     if (def.grenade) { this.hooks.onThrow?.({ def, kind: def.grenade.kind, origin: aim.origin, dir: aim.dir }); return; }
     if (def.grapple) { this.hooks.onGrapple?.({ def, origin: aim.origin, dir: aim.dir }); return; }
     const dirs = fireRays(def, aim.dir, spreadFor(def, { ads: this.adsT, bloom: this.bloom, speedRatio: ps.speedRatio || 0, onGround: ps.onGround !== false, crouching: !!ps.crouching }), this.rng);
+    if (def.bounce) {                                 // Ricochet: the bullet itself is simulated by main.js (offline) or the server (online)
+      this.hooks.onBounce?.({ def, origin: aim.origin, dir: dirs[0] });
+      for (const s of [this.stats, this._statsFor(def.id)]) s.shotsFired++;
+      const push = this.recoil.kick(def, this.adsT);
+      this.bloom = Math.min(def.spread.max, this.bloom + def.spread.perShot);
+      this.hooks.onShot?.({ def, origin: aim.origin, rays: [], time: t, adsT: this.adsT, push, spread: this.spreadDeg(ps) });
+      return;
+    }
     const rays = [];
     const perTarget = new Map();
     let anyHit = false;

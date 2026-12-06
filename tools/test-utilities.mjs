@@ -9,8 +9,8 @@ let pass = 0, fail = 0;
 const ok = (c, m) => { if (c) pass++; else { fail++; console.log('FAIL ' + m); } };
 
 // ---- definitions
-ok(isPlayableUtility('knife') && isPlayableUtility('med_kit') && isPlayableUtility('frag_grenade') && isPlayableUtility('grappling_hook') && !isPlayableUtility('hacker'), 'all utilities are playable');
-ok(!PRIMARIES.some((w) => w.id === 'knife') && !SECONDARIES.some((w) => w.id === 'med_kit') && WEAPON_LIST.length === 10, 'utilities do not leak into the weapon lists');
+ok(isPlayableUtility('knife') && isPlayableUtility('med_kit') && isPlayableUtility('frag_grenade') && !isPlayableUtility('grappling_hook') && !isPlayableUtility('hacker'), 'all utilities are playable');
+ok(!PRIMARIES.some((w) => w.id === 'knife') && !SECONDARIES.some((w) => w.id === 'med_kit') && WEAPON_LIST.length === 11, 'utilities do not leak into the weapon lists');
 const knife = getWeapon('knife'), kit = getWeapon('med_kit');
 ok(knife.melee && Math.ceil(100 / knife.damage) === 2 && knife.range.max < 3, 'knife: 2 stabs kill, very short range');
 ok(kit.heal.total === 60 && kit.heal.time === 4, 'med kit: 60 HP over 4 s');

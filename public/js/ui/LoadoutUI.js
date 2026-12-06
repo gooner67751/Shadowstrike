@@ -11,6 +11,7 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 
 /** Rows for the stat bars: [label, 0..1 fill, text]. */
 export function weaponStatRows(w) {
+  if (w.grapple) return [['RANGE', clamp01(w.grapple.range / 120), `${w.grapple.range} m`], ['COOLDOWN', clamp01(1 - (60 / w.fire.rpm) / 6), `${(60 / w.fire.rpm).toFixed(1)} s`], ['PULL SPEED', clamp01(w.grapple.speed / 40), `${w.grapple.speed} m/s`], ['MAGAZINE', 1, 'Unlimited'], ['MOBILITY', clamp01((w.moveMult - 0.75) / 0.35), `${Math.round(w.moveMult * 100)}%`], ['DAMAGE', 0, 'None'], ['TIME TO KILL', 0, 'No damage']];
   const total = w.damage * w.pellets;
   const ttk = ttkBody(w);
   const shots = Math.ceil(100 / total);

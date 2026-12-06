@@ -150,6 +150,7 @@ const aimAt = (y = 1.0) => ({ origin: [0, y, 0], dir: [0, 0, -1] });
 }
 // 12. Every weapon can fire, hit, and kill a dummy
 for (const w of WEAPON_LIST) {
+  if (w.grapple || w.bounce) continue;      // not hitscan guns: see test-bounce.mjs and test-grapple.mjs
   const d = new Dummy(0, -6); const { m } = mk({ targets: [d], infinite: true, loadout: { primary: w.slot === 1 ? w.id : 'assault_rifle', secondary: w.slot === 2 ? w.id : 'pistol' } });
   if (w.slot === 2) m.switchTo(2, 0);
   let t = run(m, 0, 1.5, { ...idleIntent, ads: true }, aimAt(1.0));

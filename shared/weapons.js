@@ -119,29 +119,6 @@ def({
 });
 
 def({
-  id: 'lmg', name: 'LMG', cls: 'Light Machine Gun', slot: SLOT.PRIMARY,
-  desc: 'Enormous magazine. Slow to aim and reload.',
-  fire: { mode: 'auto', rpm: 700 },
-  damage: 22, headMult: 1.4,
-  range: { falloffStart: 40, falloffEnd: 95, minMult: 0.7, max: 300 },
-  mag: 100, reserve: 200, reload: { type: 'mag', time: 5.4, emptyTime: 5.8 }, equipTime: 0.8,
-  spread: { hip: 3.2, ads: 1.0, perShot: 0.45, max: 5, recover: 2.5, move: 2, air: 4 },
-  recoil: { pitch: 0.75, pitchRand: 0.4, yaw: 0.6, recover: 6, delay: 0.1, adsMult: 0.75 },
-  ads: { fov: 58, time: 0.3, speedMult: 0.6, sens: 0.8, scope: false },
-  moveMult: 0.8, sound: 'lmg',
-  model: {
-    hip: [0.18, -0.19, -0.38], ads: [0, -0.08, -0.3], muzzle: [0, 0.01, -0.78],
-    parts: [
-      B(0.07, 0.1, 0.36, 0, 0, -0.04, MID), B(0.06, 0.07, 0.26, 0, -0.01, -0.36, LIGHT),
-      C(0.016, 0.26, 0, 0.012, -0.64, BLACK), B(0.05, 0.09, 0.22, 0, -0.01, 0.24, DARK),
-      B(0.034, 0.095, 0.045, 0, -0.095, 0.08, DARK), B(0.09, 0.1, 0.12, 0, -0.1, -0.08, 0x3d4a30, 'mag'),
-      B(0.022, 0.034, 0.03, 0, 0.066, 0.0, BLACK), B(0.07, 0.014, 0.16, 0, 0.056, -0.16, 0xff9f1c),
-      B(0.014, 0.05, 0.014, 0.04, -0.07, -0.56, BLACK), B(0.014, 0.05, 0.014, -0.04, -0.07, -0.56, BLACK),
-    ],
-  },
-});
-
-def({
   id: 'burst_rifle', name: 'Burst Rifle', cls: 'Burst Rifle', slot: SLOT.PRIMARY,
   desc: 'Precise three-round bursts. Rewards rhythm.',
   fire: { mode: 'burst', rpm: 200, burstCount: 3, burstRpm: 900 },
@@ -160,6 +137,26 @@ def({
       B(0.03, 0.09, 0.04, 0, -0.08, 0.06, DARK), B(0.03, 0.11, 0.05, 0.0, -0.09, -0.08, BLACK, 'mag'),
       B(0.02, 0.05, 0.05, 0, 0.06, -0.06, BLACK), B(0.054, 0.012, 0.1, 0, 0.05, -0.18, 0x06d6a0),
       B(0.01, 0.034, 0.01, 0, 0.044, -0.5, BLACK),
+    ],
+  },
+});
+
+// The grappling hook sits in the primary slot (it replaced the LMG). It is built like a weapon so the whole pipeline handles it.
+const NO_SPREAD = { hip: 0, ads: 0, perShot: 0, max: 0, recover: 1, move: 0, air: 0 };
+def({
+  id: 'grappling_hook', name: 'Grappling Hook', cls: 'Gadget', slot: SLOT.PRIMARY, grapple: { range: 60, speed: 26, maxTime: 3.5 },
+  desc: 'Not a gun: fire a hook at a wall, a player or even a grenade and reel yourself in. 2.3 s cooldown, 60 m range.',
+  fire: { mode: 'semi', rpm: 26.1 }, damage: 0, headMult: 1,
+  range: { falloffStart: 50, falloffEnd: 60, minMult: 1, max: 60 },
+  mag: 1, reserve: 0, equipTime: 0.4,
+  spread: NO_SPREAD, recoil: { pitch: 0.6, pitchRand: 0, yaw: 0, recover: 12, delay: 0.05, adsMult: 1 },
+  ads: { fov: 80, time: 0.1, speedMult: 1, sens: 1, scope: false },
+  moveMult: 1.0, sound: 'knife',
+  model: {
+    hip: [0.14, -0.14, -0.28], ads: [0.14, -0.14, -0.28], muzzle: [0, 0.01, -0.22],
+    parts: [
+      B(0.05, 0.06, 0.18, 0, 0, -0.08, 0x363c48), C(0.014, 0.12, 0, 0.01, -0.2, 0x14161b), B(0.03, 0.07, 0.04, 0, -0.06, 0.0, 0x23272f),
+      B(0.052, 0.012, 0.1, 0, 0.036, -0.08, 0x4cc9f0), C(0.02, 0.04, 0, 0.01, -0.27, 0xc9d1de),
     ],
   },
 });
@@ -253,6 +250,28 @@ def({
   },
 });
 
+def({
+  id: 'ricochet', name: 'Ricochet', cls: 'Bouncing Pistol', slot: SLOT.SECONDARY, bounce: { speed: 60, bounces: 4, life: 6 },
+  desc: 'Fires slow glowing bullets that bounce off walls and the floor. Each one vanishes after 4 bounces (or 6 s). They can hit you too once they have bounced.',
+  fire: { mode: 'semi', rpm: 300 },
+  damage: 24, headMult: 1.5,
+  range: { falloffStart: 400, falloffEnd: 500, minMult: 1, max: 500 },
+  mag: 14, reserve: 84, reload: { type: 'mag', time: 1.8, emptyTime: 2.0 }, equipTime: 0.3,
+  spread: { hip: 1.2, ads: 0.3, perShot: 0.5, max: 2.5, recover: 4, move: 1.0, air: 2.0 },
+  recoil: { pitch: 0.9, pitchRand: 0.2, yaw: 0.3, recover: 11, delay: 0.06, adsMult: 0.7 },
+  ads: { fov: 66, time: 0.09, speedMult: 0.95, sens: 0.95, scope: false },
+  moveMult: 1.0, sound: 'pistol',
+  model: {
+    hip: [0.14, -0.14, -0.26], ads: [0, -0.052, -0.2], muzzle: [0, 0.01, -0.2],
+    parts: [
+      B(0.036, 0.048, 0.21, 0, 0.012, -0.06, MID), B(0.03, 0.085, 0.05, 0, -0.05, 0.03, DARK),
+      B(0.03, 0.01, 0.1, 0, -0.016, -0.1, BLACK), B(0.036, 0.05, 0.04, 0, -0.095, 0.035, BLACK, 'mag'),
+      B(0.014, 0.014, 0.02, 0, 0.042, 0.02, BLACK), B(0.008, 0.016, 0.008, 0, 0.044, -0.16, BLACK),
+      B(0.038, 0.008, 0.14, 0, 0.038, -0.07, 0xff4fd8), B(0.018, 0.018, 0.03, 0, 0.012, -0.175, 0xff4fd8),
+    ],
+  },
+});
+
 // ============================ PLAYABLE UTILITIES (slot 3) ============================
 // The Knife and the Med Kit are built like weapons (so the whole combat pipeline - viewmodel, server-side hit
 // detection, HUD - handles them) but live in their own registry so they never show up as primaries/secondaries.
@@ -264,7 +283,6 @@ function defUtil(w) {
   UTIL_REGISTRY.set(d.id, d);
   return d;
 }
-const NO_SPREAD = { hip: 0, ads: 0, perShot: 0, max: 0, recover: 1, move: 0, air: 0 };
 
 defUtil({
   id: 'knife', name: 'Knife', cls: 'Melee', slot: SLOT.UTILITY_1, melee: true,
@@ -302,24 +320,6 @@ defUtil({
   },
 });
 
-defUtil({
-  id: 'grappling_hook', name: 'Grappling Hook', cls: 'Gadget', slot: SLOT.UTILITY_1, grapple: { range: 60, speed: 26, maxTime: 3.5 },
-  desc: 'Fire a hook at a wall, a player or even a grenade and reel yourself in. 2.3 s cooldown, 60 m range.',
-  fire: { mode: 'semi', rpm: 26.1 }, damage: 0, headMult: 1,
-  range: { falloffStart: 50, falloffEnd: 100, minMult: 1, max: 60 },
-  mag: 1, reserve: 0, equipTime: 0.4,
-  spread: NO_SPREAD, recoil: { pitch: 0.6, pitchRand: 0, yaw: 0, recover: 12, delay: 0.05, adsMult: 1 },
-  ads: { fov: 80, time: 0.1, speedMult: 1, sens: 1, scope: false },
-  moveMult: 1.0, sound: 'knife',
-  model: {
-    hip: [0.14, -0.14, -0.28], ads: [0.14, -0.14, -0.28], muzzle: [0, 0.01, -0.22],
-    parts: [
-      B(0.05, 0.06, 0.18, 0, 0, -0.08, 0x363c48), C(0.014, 0.12, 0, 0.01, -0.2, 0x14161b), B(0.03, 0.07, 0.04, 0, -0.06, 0.0, 0x23272f),
-      B(0.052, 0.012, 0.1, 0, 0.036, -0.08, 0x4cc9f0), C(0.02, 0.04, 0, 0.01, -0.27, 0xc9d1de),
-    ],
-  },
-});
-
 // Grenades: thrown with the left mouse button. kind -> shared/projectiles.js
 const grenadeDef = (id, name, slot, kind, desc, color) => defUtil({
   id, name, cls: 'Grenade', slot, grenade: { kind }, desc,
@@ -341,7 +341,7 @@ grenadeDef('flash_grenade', 'Flash Grenade', SLOT.UTILITY_2, 'flash', 'Blinds an
 grenadeDef('incendiary_grenade', 'Incendiary Grenade', SLOT.UTILITY_2, 'incendiary', 'Bursts into flames on impact: 14 damage per second to anyone standing in it for 6 s. One per life.', 0xff7a1a);
 
 /** Utilities that can actually be used in a match. */
-export const PLAYABLE_UTILITIES = new Set(['knife', 'med_kit', 'grappling_hook', 'shockwave_grenade', 'frag_grenade', 'smoke_grenade', 'flash_grenade', 'incendiary_grenade']);
+export const PLAYABLE_UTILITIES = new Set(['knife', 'med_kit', 'shockwave_grenade', 'frag_grenade', 'smoke_grenade', 'flash_grenade', 'incendiary_grenade']);
 export const isPlayableUtility = (id) => PLAYABLE_UTILITIES.has(id);
 
 // ============================ API ============================
@@ -357,7 +357,7 @@ export function getWeapon(id) {
   return w;
 }
 
-export const DEFAULT_LOADOUT = { primary: 'assault_rifle', secondary: 'pistol', utility1: 'grappling_hook', utility2: 'frag_grenade' };
+export const DEFAULT_LOADOUT = { primary: 'assault_rifle', secondary: 'pistol', utility1: 'knife', utility2: 'frag_grenade' };
 
 /** Time to kill (seconds) from full health at point blank, body shots only (first shot at t=0). */
 export function ttkBody(w, hp = 100) {
@@ -375,7 +375,6 @@ export function ttkBody(w, hp = 100) {
 
 export const UTILITIES = [
   // Slot 3: primary utilities
-  { id: 'grappling_hook', name: 'Grappling Hook', slot: SLOT.UTILITY_1, desc: 'Fire a hook at a surface and pull yourself to it.' },
   { id: 'med_kit', name: 'Med Kit', slot: SLOT.UTILITY_1, desc: 'Patch yourself up and restore health over a few seconds.' },
   { id: 'knife', name: 'Knife', slot: SLOT.UTILITY_1, desc: 'Fast, silent melee. Lethal up close.' },
   { id: 'shockwave_grenade', name: 'Shockwave Grenade', slot: SLOT.UTILITY_1, desc: 'Detonates in a pulse that knocks players back.' },
