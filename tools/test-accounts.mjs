@@ -71,4 +71,20 @@ g.stop(); await sleep(100);
   ok(store.get(store.keyOf(a.token)).games === 1 && store.get(store.keyOf(a.token)).rating > 1000 && store.get(store.keyOf(gt)).games === 0, 'accounts are rated, the guest is not');
   const lb = store.leaderboard(); ok(lb.top.length === 2 && lb.top.every((x) => !x.username.startsWith('Guest')), 'the leaderboard only lists accounts');
   ok(lb.top[0].username === 'Alice', 'and shows their usernames'); }
+// ---- usernames are unique; logins survive a restart
+{ const f2 = path.join(dir, 'u.json'); const st = new ProfileStore(f2);
+  const names = ['Zed', 'zed', 'ZED', 'zEd', ' Zed ', 'Zed'];
+  const res = await Promise.all(names.map((n, i) => st.register(n, 'password' + i)));
+  ok(res.filter((x) => x.token).length === 1, 'of 6 simultaneous registrations of "Zed" (any case) exactly one succeeds');
+  ok(st.accounts.size === 1, 'only one account exists');
+  ok((await st.register('ZeD', 'whatever1')).error, 'later case variants are refused');
+  ok((await st.register('guest1234', 'whatever1')).error && (await st.register('GUESTx', 'whatever1')).error, 'Guest names are reserved');
+  const winner = res.findIndex((x) => x.token), pw = 'password' + winner;
+  const names2 = new Set([...st.map.values()].filter((v) => !v.guest).map((v) => v.username.toLowerCase())); ok(names2.size === [...st.map.values()].filter((v) => !v.guest).length, 'no two profiles share a username');
+  const st2 = new ProfileStore(f2);                                  // "restart": a fresh store from the same file, no waiting for the debounce
+  ok(!!(await st2.login('zed', pw)).token, 'login works after a restart, any case of the name');
+  ok(!!(await st2.login('  Zed ', pw)).token, 'login ignores spaces around the username');
+  ok(!!(await st2.login('Zed', pw + ' ')).token, 'login ignores a stray space after the password');
+  ok((await st2.login('Zed', pw + 'x')).error === 'Wrong username or password.', 'a wrong password is refused');
+  ok((await st2.login('Nobody', pw)).error, 'an unknown name is refused'); }
 console.log(`${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

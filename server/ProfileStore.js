@@ -75,6 +75,7 @@ export class ProfileStore {
 
   /** Create an account. If `guestToken` belongs to a guest profile, its stats / loadout / rating move into the account. */
   async register(username, password, guestToken = null) {
+    username = typeof username === 'string' ? username.trim() : username;
     if (!ProfileStore.validUsername(username)) return { error: 'Username: 3-16 letters, numbers or _ (cannot start with "Guest").' };
     if (!ProfileStore.validPassword(password)) return { error: `Password: ${PASSWORD_MIN}-${PASSWORD_MAX} characters.` };
     const lname = username.toLowerCase();
@@ -89,14 +90,20 @@ export class ProfileStore {
     this.map.set(profileKey, prof);
     if (guest) this.map.delete(gk);
     this.accounts.set(lname, { username, profileKey, salt: salt.toString('hex'), hash: hash.toString('hex'), created: Date.now() });
-    return { token: this._newSession(profileKey), profile: prof };
+    const token = this._newSession(profileKey);
+    this.flush();                                                                       // new accounts hit the disk at once, not after the 3 s debounce
+    return { token, profile: prof };
   }
 
   async login(username, password) {
-    const acc = typeof username === 'string' ? this.accounts.get(username.toLowerCase()) : null;
+    username = typeof username === 'string' ? username.trim() : '';
+    const acc = username ? this.accounts.get(username.toLowerCase()) : null;
     const salt = acc ? Buffer.from(acc.salt, 'hex') : crypto.randomBytes(16);       // same work whether or not the name exists
-    const hash = await scrypt(typeof password === 'string' ? password.slice(0, PASSWORD_MAX) : '', salt);
-    if (!acc || !crypto.timingSafeEqual(hash, Buffer.from(acc.hash, 'hex'))) return { error: 'Wrong username or password.' };
+    const pw = typeof password === 'string' ? password : '';
+    const check = async (p) => { const h = await scrypt(p.slice(0, PASSWORD_MAX), salt); return !!acc && crypto.timingSafeEqual(h, Buffer.from(acc.hash, 'hex')); };
+    let good = await check(pw);
+    if (!good && pw !== pw.trim()) good = await check(pw.trim());                   // stray space added by autofill / phone keyboards
+    if (!good) return { error: 'Wrong username or password.' };
     return { token: this._newSession(acc.profileKey), profile: this.map.get(acc.profileKey) };
   }
 

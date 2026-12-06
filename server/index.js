@@ -146,6 +146,8 @@ export function startGame(port = PORT, { profileFile, ...opts } = {}) {
   });
   let last = Date.now();
   const timer = setInterval(() => { const n = Date.now(); const dt = Math.min(0.25, (n - last) / 1000); for (const r of Object.values(rooms)) r.tick(dt); last = n; }, 1000 / TICK);
+  const bye = () => { try { store.close(); } catch {} process.exit(0); };   // Render sends SIGTERM on redeploy: save first
+  if (profileFile === undefined) { process.once('SIGTERM', bye); process.once('SIGINT', bye); }
   return new Promise((resolve) => server.listen(port, () => resolve({ server, room, rooms, store, port: server.address().port, stop: () => { clearInterval(timer); store.close(); for (const c of [...conns]) c.close(1001); server.close(); server.closeAllConnections?.(); } })));
 }
 
