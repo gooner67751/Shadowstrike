@@ -597,7 +597,7 @@ try {
   applySettings(settings);
   $('open-settings').addEventListener('click', (e) => { e.stopPropagation(); settingsUI.open(); });
   $('fullscreen').addEventListener('click', (e) => { e.stopPropagation(); toggleFullscreen(); });
-  document.addEventListener('fullscreenchange', () => { $('fullscreen').textContent = document.fullscreenElement ? 'EXIT FULLSCREEN' : 'FULLSCREEN'; });
+  document.addEventListener('fullscreenchange', () => { $('fullscreen').textContent = document.fullscreenElement ? 'EXIT FULLSCREEN (F11)' : 'FULLSCREEn (F11)'; });
   $('overlay').addEventListener('click', (e) => { if (e.target.id === 'overlay' && !settingsUI.isOpen()) { sfx.init(); input.requestLock(); } });
 
   // ---------------------------------------------------------------- dev tools (until the M3 loadout UI)
