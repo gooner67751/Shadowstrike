@@ -14,7 +14,7 @@ import { Sfx } from './audio/Sfx.js';
 import { loadSettings } from './settings/Settings.js';
 import { SettingsUI, toggleFullscreen } from './settings/SettingsUI.js';
 import { buildLobby } from './world/Lobby.js';
-import { loadProfile, saveProfile, getToken, fetchServerProfile, fetchLeaderboard, pushPrefs } from './profile/Profile.js';
+import { loadProfile, saveProfile, getToken, fetchServerProfile, fetchLeaderboard, pushPrefs, setToken, registerAccount, loginAccount, logoutAccount } from './profile/Profile.js';
 import { LoadoutUI } from './ui/LoadoutUI.js';
 import { PRIMARIES, SECONDARIES, DEFAULT_LOADOUT } from '../../shared/weapons.js';
 import { Deathmatch, assignSpawns } from '../../shared/modes/Deathmatch.js';
@@ -272,20 +272,9 @@ try {
   let loadoutOpen = false, loadoutTargetYaw = 0;
   const loadoutUI = new LoadoutUI({ slots: $('lo-slots'), options: $('lo-options'), note: $('lo-note') }, profile,
     (lo) => { saveProfile(profile); lobby.setLoadout(lo); pushPrefs(profile); });
-  // ---- name change (in the loadout screen) ----
-  const nameBox = $('lo-name');
-  function commitName() {
-    const n = String(nameBox.value || '').replace(/[^\x20-\x7e]/g, '').replace(/[<>&"]/g, '').trim().slice(0, 16);
-    if (!n) { nameBox.value = profile.username; return; }      // empty / invalid: keep the old name
-    nameBox.value = n;
-    if (n === profile.username) return;
-    profile.username = n; saveProfile(profile); lobby.setUsername(n); $('name-card').textContent = n; pushPrefs(profile);
-  }
-  nameBox.addEventListener('change', commitName);
-  nameBox.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') nameBox.blur(); });
+  // Your name comes from your account (or is a random Guest name); it cannot be edited in the game.
 
   function openLoadout() {
-    nameBox.value = profile.username;
     loadoutOpen = true; loadoutUI.open();
     const st = lobby.stations.loadout;
     loadoutTargetYaw = Math.atan2(-(st.x - player.pos[0]), -(st.z - player.pos[2])) - 0.3;   // pedestal sits left of the panel
@@ -294,7 +283,6 @@ try {
     document.exitPointerLock?.();
   }
   function closeLoadout(relock) {
-    commitName();
     loadoutOpen = false;
     document.body.classList.remove('loadout-open');
     if (relock) { sfx.init(); input.requestLock(); }
@@ -306,12 +294,51 @@ try {
   let serverProfile = false, ratingNote = '';
   const seriesLabel = () => (netMode === 'gungame' ? 'LADDERS' : 'ROUNDS');
   async function refreshLeaderboard() { const lb = await fetchLeaderboard(); lobby.setLeaderboard(lb); }
+  // ---- accounts: log in / create account / log out (the server keeps the account, so it works on any device) ----
+  let isGuest = true, authMode = 'login';
+  const authEl = $('auth'), authUser = $('auth-user'), authPass = $('auth-pass'), authErr = $('auth-error'), authGo = $('auth-go');
+  function renderAcct() {
+    $('acct-line').textContent = isGuest ? `Guest: ${profile.username} (not rated, not on the leaderboard)` : `Logged in as ${profile.username}`;
+    $('acct-btn').textContent = isGuest ? 'LOG IN / CREATE ACCOUNT' : 'LOG OUT';
+  }
+  function setAuthMode(m) {
+    authMode = m; authErr.textContent = '';
+    $('auth-tab-login').classList.toggle('on', m === 'login'); $('auth-tab-reg').classList.toggle('on', m === 'reg');
+    authGo.textContent = m === 'login' ? 'LOG IN' : 'CREATE ACCOUNT';
+    authPass.autocomplete = m === 'login' ? 'current-password' : 'new-password';
+    $('auth-hint').textContent = m === 'login' ? 'Use the username and password you created.' : '3-16 letters, numbers or _  \u00b7  password 6+ characters. Your guest stats are kept.';
+  }
+  function showAuth(m = 'login') { setAuthMode(m); authEl.classList.add('open'); document.exitPointerLock?.(); try { authUser.focus(); } catch { /* ignore */ } }
+  function hideAuth() { authEl.classList.remove('open'); authPass.value = ''; }
+  for (const el of [authUser, authPass]) { el.addEventListener('keydown', (e) => e.stopPropagation()); el.addEventListener('keyup', (e) => e.stopPropagation()); }
+  $('auth-tab-login').addEventListener('click', () => setAuthMode('login'));
+  $('auth-tab-reg').addEventListener('click', () => setAuthMode('reg'));
+  async function afterAuthChange() { await syncProfile(); renderAcct(); refreshLeaderboard(); if (mode === 'lobby') startLobbyNet(); }
+  $('auth-form').addEventListener('submit', async (e) => {
+    e.preventDefault(); sfx.init(); authErr.textContent = ''; authGo.disabled = true;
+    const r = await (authMode === 'login' ? loginAccount : registerAccount)(authUser.value.trim(), authPass.value);
+    authGo.disabled = false;
+    if (r.error) { authErr.textContent = r.error; return; }
+    setToken(r.token); hideAuth(); try { sessionStorage.removeItem('as.guest'); } catch { /* ignore */ }
+    await afterAuthChange();
+  });
+  $('auth-guest').addEventListener('click', () => { try { sessionStorage.setItem('as.guest', '1'); } catch { /* ignore */ } hideAuth(); });
+  $('acct-btn').addEventListener('click', async (e) => {
+    e.stopPropagation();
+    if (mode !== 'lobby') { $('acct-line').textContent = 'Return to the lobby first (leaving a match counts as a loss).'; return; }
+    if (isGuest) { showAuth('login'); return; }
+    await logoutAccount(); await afterAuthChange(); showAuth('login');
+  });
+  let askedAuth = false;
+
   async function syncProfile() {
     const sp = await fetchServerProfile(profile);
     if (!sp) return false;
-    profile.username = sp.username; Object.assign(profile.loadout, sp.loadout); Object.assign(profile.stats, sp.stats);
+    profile.username = sp.username; isGuest = sp.guest !== false; renderAcct();
+    Object.assign(profile.loadout, sp.loadout); Object.assign(profile.stats, sp.stats);
     if (Number.isFinite(sp.rating)) { profile.rating = sp.rating; profile.games = sp.games || 0; }
     saveProfile(profile); serverProfile = true;
+    if (isGuest && !askedAuth) { askedAuth = true; let g = false; try { g = !!sessionStorage.getItem('as.guest'); } catch { /* ignore */ } if (!g) showAuth('login'); }
     if (mode === 'lobby') { lobby.setStats(profile.stats, profile.rating, profile.games); lobby.setLoadout(profile.loadout); lobby.setUsername(profile.username); $('name-card').textContent = profile.username; }
     return true;
   }
@@ -350,7 +377,7 @@ try {
     lobby.setStats(profile.stats, profile.rating, profile.games); lobby.setLoadout(profile.loadout); lobby.setUsername(profile.username);
     refreshLeaderboard(); startLobbyNet();
     document.body.classList.add('in-lobby'); document.body.classList.remove('in-match', 'dead', 'scoped', 'in-sandbox');
-    $('name-card').textContent = profile.username;
+    $('name-card').textContent = profile.username; renderAcct();
     setPrompt('');
   }
 
@@ -746,6 +773,7 @@ try {
     hud.setWeapon(weapons.getHudState(now));
     hud.updateVignette(dt, health.ratio, health.alive);
 
+    arena.sky?.update(gfx.camera.position, now);
     gfx.render(vm.scene, vm.camera);
     input.endFrame();
 

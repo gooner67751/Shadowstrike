@@ -41,7 +41,7 @@ Open the page, click PLAY, walk around the lobby. Portals start Deathmatch, Gun 
 Chosen at the loadout station (new profiles start with Grappling Hook + Frag Grenade). Press 3 / 4 in a match.
 | Slot | Utility | What it does |
 |---|---|---|
-| 3 | Grappling Hook | Fire at anything up to 65 m away (walls, floor, players, thrown grenades) and be pulled to that point; 1 s cooldown |
+| 3 | Grappling Hook | Fire at anything up to 20 m away (walls, floor, players, thrown grenades) and be pulled to that point; 2.3 s cooldown |
 | 3 | Med Kit | Restores 60 HP over 4 s; one per life; can't be used at full health |
 | 3 | Knife | 55 damage, about 2.4 m reach, blocked by walls |
 | 3 | Shockwave Grenade | Pulse that knocks players back (including you) |
@@ -65,9 +65,14 @@ After changing the arena run `node tools/export-arena.mjs` (the server uses `sha
 Online Deathmatch and Gun Game matches are rated with the chess (FIDE) Elo formula (`shared/rating.js`): everyone starts at 1000, expected score `1 / (1 + 10^((Rb - Ra) / 400))`, K = 40 for the first 30 rated games, then 20 (10 from 2400). A match with more than two players counts as a round robin: every pair is a game decided by final placement, and your change is the average over your opponents. The match winner is whoever reaches 3 round wins (placement follows the standings). Quitting a match that is under way counts as a loss: you are rated as last place (and get a loss), so you cannot dodge a defeat by leaving; if everyone else has left, the last player standing wins by forfeit and the match ends at once. Leaving while you are still waiting for an opponent is free. Only the match result is rated, not single rounds: winning one round but losing the match still costs rating. Offline modes are never rated.
 The rating shows on the stats board (east wall of the lobby) and a global top-10 board hangs on the south wall (`GET /api/leaderboard` returns the top 50 plus your own rank). Ratings live in the profile file, so on Render's free plan they reset when the service restarts.
 
-## Profiles
-Name, loadout and lifetime stats are stored on the server (`data/profiles.json`, or `PROFILE_FILE`). Only the server changes stats. There are no passwords: each browser keeps a random token and the server stores only its hash. Clearing browser data = new profile.
-**Render free plan:** the disk is temporary, so profiles reset when the service restarts or redeploys.
+## Accounts and profiles
+- **Accounts:** the pause menu (and the first screen) lets you create an account (username 3-16 letters/numbers/_, password 6+ characters) or log in. An account works on any device or browser: log in anywhere and your name, loadout, stats and rating follow you. Passwords are never stored: the server keeps only a salted scrypt hash. Logging in gives that browser a long random session token; logging out (or 8 newer devices) ends it. Too many wrong attempts from one address are slowed down. There is no email, so **there is no password reset**.
+- **Usernames** are unique (case-insensitive) and cannot be changed in the game. The same name appears on player name tags, the kill feed, the standings, the lobby and the leaderboard.
+- **Guests:** without an account you play as `Guest1234` (tied to that browser). Guests can play everything but are not rated and do not appear on the leaderboard. Creating an account from a guest profile keeps its stats and loadout.
+- Profiles (name, loadout, lifetime stats, rating) are stored on the server in `data/profiles.json` (or `PROFILE_FILE`). Only the server changes stats. **Render free plan:** the disk is temporary, so accounts and profiles are lost when the service restarts or redeploys; for permanent accounts attach a persistent disk and point `PROFILE_FILE` at it.
+
+## Look
+The arena is a night sky with a moon, twinkling stars and an animated aurora borealis (`public/js/world/skyShader.js`, drawn as a dome that follows the camera). Floors, walls, towers, buildings, containers and ramps use procedural patterns (concrete slabs, panelled walls, brick, riveted plates, corrugated containers, hazard stripes), drawn on a canvas at start-up, so there are no image files (`public/js/world/Textures.js`). Glowing light strips run along the walls.
 
 ## Changing the website address (Render)
 A `*.onrender.com` name is fixed when the service is created. Create a new Web Service from the same repo with the name you want, then delete the old one. A custom domain is the only way to pick any address.

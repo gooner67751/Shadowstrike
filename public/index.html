@@ -102,12 +102,29 @@
     <p id="lo-note"></p>
   </div>
 
+  <!-- ===== Account screen (log in / create account / play as guest) ===== -->
+  <div id="auth">
+    <form class="auth-panel" id="auth-form" autocomplete="on">
+      <h1>SHADOW<span>STRIKE</span></h1>
+      <p class="tag">Sign in to save your stats and rating on any device</p>
+      <div class="auth-tabs"><button type="button" id="auth-tab-login" class="on">LOG IN</button><button type="button" id="auth-tab-reg">CREATE ACCOUNT</button></div>
+      <input id="auth-user" name="username" placeholder="Username" maxlength="16" autocomplete="username" spellcheck="false" />
+      <input id="auth-pass" name="password" type="password" placeholder="Password" maxlength="72" autocomplete="current-password" />
+      <p id="auth-hint">3-16 letters, numbers or _ &middot; password 6+ characters</p>
+      <p class="error" id="auth-error"></p>
+      <button type="submit" id="auth-go">LOG IN</button>
+      <button type="button" id="auth-guest">PLAY AS GUEST (no rating, not on the leaderboard)</button>
+    </form>
+  </div>
+
   <!-- ===== Menu / pause overlay ===== -->
   <div id="overlay">
     <div class="panel">
       <h1>SHADOW<span>STRIKE</span></h1>
       <p class="tag">Online arena shooter</p>
       <button id="play">PLAY</button>
+      <p id="acct-line"></p>
+      <button id="acct-btn">LOG IN</button>
       <button id="open-settings">SETTINGS</button>
       <button id="fullscreen">FULLSCREEN</button>
       <button id="to-lobby">RETURN TO LOBBY</button>

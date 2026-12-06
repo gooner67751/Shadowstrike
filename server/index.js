@@ -24,11 +24,37 @@ const MIME = {
   '.ogg': 'audio/ogg',
 };
 
+// ---- accounts: POST /api/register {username, password}, /api/login, /api/logout (X-Token = current token) ----
+const fails = new Map();                                   // ip -> { n, until }: slow down password guessing
+const ipOf = (req) => String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',').pop().trim();
+function readJson(req, res, cb) {
+  let body = '', dead = false;
+  req.on('data', (d) => { body += d; if (body.length > 4096 && !dead) { dead = true; json(res, 413, { error: 'too big' }); req.destroy(); } });
+  req.on('end', () => { if (dead) return; let m; try { m = JSON.parse(body); } catch { return json(res, 400, { error: 'bad json' }); } cb(m && typeof m === 'object' ? m : {}); });
+}
+function handleAuthApi(store, urlPath, req, res) {
+  if (req.method !== 'POST') return json(res, 405, { error: 'method not allowed' });
+  if (urlPath === '/api/logout') { store.logout(req.headers['x-token']); return json(res, 200, { ok: true }); }
+  const ip = ipOf(req), f = fails.get(ip);
+  if (f && f.n >= 8 && Date.now() < f.until) return json(res, 429, { error: 'Too many attempts. Wait a minute and try again.' });
+  readJson(req, res, async (m) => {
+    try {
+      const r = urlPath === '/api/register' ? await store.register(m.username, m.password, req.headers['x-token']) : await store.login(m.username, m.password);
+      if (r.error) {
+        const e = fails.get(ip) || { n: 0, until: 0 }; e.n = Date.now() < e.until || e.n < 8 ? e.n + 1 : 1; e.until = Date.now() + 60000; fails.set(ip, e);
+        return json(res, urlPath === '/api/login' ? 401 : 400, { error: r.error });
+      }
+      fails.delete(ip);
+      json(res, 200, { ok: true, token: r.token, ...publicProfile(r.profile), exists: true });
+    } catch (e) { console.error('[auth]', e.message); json(res, 500, { error: 'server error' }); }
+  });
+}
+
 const json = (res, code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
 
 /** GET /api/profile (header X-Token) -> saved profile or {exists:false}.  PUT /api/profile {username, loadout} -> create/update. */
 function handleProfileApi(store, req, res) {
-  const key = ProfileStore.keyFor(req.headers['x-token']);
+  const key = store.keyOf(req.headers['x-token']);
   if (!key) return json(res, 401, { error: 'bad token' });
   if (req.method === 'GET') {
     const p = store.get(key);
@@ -53,7 +79,8 @@ export function createServer(store = null) {
   return http.createServer((req, res) => {
     try {
       const urlPath = decodeURIComponent(new URL(req.url, 'http://x').pathname);
-      if (urlPath === '/api/leaderboard') { if (!store) return json(res, 404, { error: 'profiles disabled' }); return json(res, 200, store.leaderboard(50, ProfileStore.keyFor(req.headers['x-token']))); }
+      if (urlPath === '/api/register' || urlPath === '/api/login' || urlPath === '/api/logout') { if (!store) return json(res, 404, { error: 'accounts disabled' }); return handleAuthApi(store, urlPath, req, res); }
+      if (urlPath === '/api/leaderboard') { if (!store) return json(res, 404, { error: 'profiles disabled' }); return json(res, 200, store.leaderboard(50, store.keyOf(req.headers['x-token']))); }
       if (urlPath === '/api/profile') { if (!store) return json(res, 404, { error: 'profiles disabled' }); return handleProfileApi(store, req, res); }
       // /shared/* is served from the shared folder, everything else from /public.
       const isShared = urlPath.startsWith('/shared/');

@@ -85,7 +85,7 @@ export class GameRoom {
 
   join(conn, info = {}) {
     const id = 'p' + this.nextId++;
-    const key = this.store ? ProfileStore.keyFor(info.token) : null;
+    const key = this.store ? this.store.keyOf(info.token) : null;
     const saved = key ? this.store.ensure(key, { username: info.name, loadout: info.loadout })?.profile : null;
     const p = new ServerPlayer(id, cleanName(saved ? saved.username : info.name), cleanLoadout(saved ? saved.loadout : info.loadout), conn);
     p.key = saved ? key : null;
@@ -107,7 +107,7 @@ export class GameRoom {
     // Leaving a match that is under way is a forfeit: the leaver is rated as last place (and gets a loss), so you
     // can't dodge a defeat by quitting. A match is "under way" from the countdown until its final result.
     const inMatch = ['countdown', 'live', 'over'].includes(this.dm.phase) && !this.dm.final;
-    const forfeit = inMatch && p.key && this.store?.get(p.key);
+    const forfeit = inMatch && p.key && this.store?.get(p.key) && !this.store.get(p.key).guest;   // guests are never rated
     if (forfeit && !this.leavers.some((l) => l.key === p.key)) { this.leavers.push({ key: p.key, name: p.name }); this._stat(p, { losses: 1 }, true); }
     this.players.delete(id);
     this.dm.removeParticipant(id);
@@ -333,13 +333,13 @@ export class GameRoom {
     const gone = new Set(this.leavers.map((l) => l.key));
     const rated = [], seen = new Set();
     for (const s of standings) {                                   // everyone still here, by final placement (a rejoined leaver doesn't count twice)
-      const p = this.players.get(s.id); const prof = p?.key && !gone.has(p.key) ? this.store.get(p.key) : null;
+      const p = this.players.get(s.id); const prof0 = p?.key && !gone.has(p.key) ? this.store.get(p.key) : null, prof = prof0 && !prof0.guest ? prof0 : null;     // guests are never rated
       if (prof && !seen.has(p.key)) { seen.add(p.key); rated.push({ id: s.id, key: p.key, rating: prof.rating, games: prof.games, place: places.get(s.id), rounds: s.wins ?? 0 }); }
     }
     const worst = rated.length ? Math.max(...rated.map((r) => r.place)) + 1 : 1;
     for (const l of this.leavers) {                                 // everyone who quit: joint last place
       const prof = this.store.get(l.key);
-      if (prof) rated.push({ id: 'left:' + l.key, key: l.key, rating: prof.rating, games: prof.games, place: worst, left: true });
+      if (prof && !prof.guest) rated.push({ id: 'left:' + l.key, key: l.key, rating: prof.rating, games: prof.games, place: worst, left: true });
     }
     this.leavers = [];
     if (rated.length < 2 || !rated.some((r) => !r.left)) return;

@@ -42,7 +42,7 @@ const store = {};
 globalThis.localStorage = { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = v; } };
 const { loadProfile, saveProfile, levelFromXp } = await import('../public/js/profile/Profile.js');
 const p1 = loadProfile();
-ok(p1.loadout.primary === 'assault_rifle' && p1.loadout.secondary === 'pistol' && /^Player\d{4}$/.test(p1.username), 'fresh profile gets defaults');
+ok(p1.loadout.primary === 'assault_rifle' && p1.loadout.secondary === 'pistol' && /^Guest\d{4}$/.test(p1.username), 'fresh profile gets defaults');
 p1.loadout.primary = 'sniper'; p1.loadout.utility2 = 'flash_grenade'; p1.username = 'Shade'; saveProfile(p1);
 const p2 = loadProfile();
 ok(p2.loadout.primary === 'sniper' && p2.loadout.utility2 === 'flash_grenade' && p2.username === 'Shade', 'loadout + username persist across loads');

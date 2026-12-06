@@ -12,7 +12,7 @@ export class LobbyRoom {
   join(conn, info = {}) {
     if (this.players.size >= MAX_PLAYERS) { conn.close?.(1013); return { id: null }; }
     const id = 'l' + this.nextId++;
-    const saved = this.store && info.token ? this.store.get(this.store.constructor.keyFor(info.token)) : null;
+    const saved = this.store && info.token ? this.store.get(this.store.keyOf(info.token)) : null;
     const p = { id, conn, name: cleanName(saved ? saved.username : info.name), primary: cleanLoadout(saved ? saved.loadout : info.loadout).primary, x: 0, y: 0, z: 20, yaw: 0, cr: false };
     this.players.set(id, p);
     conn.send(JSON.stringify({ t: 'welcome', id, mode: 'lobby', players: this._list() }));

@@ -9,6 +9,11 @@ import { START_RATING, MIN_RATING } from '../shared/rating.js';
 
 export const STAT_KEYS = ['kills', 'deaths', 'wins', 'losses', 'damage', 'playtime', 'xp'];
 const MAX_PROFILES = 20000;
+const MAX_SESSIONS = 8, SESSION_DAYS = 90;
+export const USERNAME_RE = /^[A-Za-z0-9_]{3,16}$/;
+export const PASSWORD_MIN = 6, PASSWORD_MAX = 72;
+const scrypt = (pw, salt) => new Promise((res, rej) => crypto.scrypt(pw, salt, 32, { N: 16384, r: 8, p: 1 }, (e, k) => (e ? rej(e) : res(k))));
+const guestName = () => 'Guest' + Math.floor(1000 + Math.random() * 9000);
 const TOKEN_RE = /^[A-Za-z0-9_-]{16,128}$/;
 
 export function cleanUsername(n) {
@@ -28,10 +33,16 @@ export function cleanLoadout(lo = {}) {
 export class ProfileStore {
   /** @param {string|null} file  JSON file path (null = memory only, for tests) */
   constructor(file = null) {
-    this.file = file; this.map = new Map(); this.dirty = false; this.timer = null;
+    this.file = file; this.map = new Map(); this.accounts = new Map(); this.sessions = new Map(); this.dirty = false; this.timer = null;
     if (file && fs.existsSync(file)) {
-      try { for (const [k, v] of Object.entries(JSON.parse(fs.readFileSync(file, 'utf8')))) this.map.set(k, this._clean(v)); }
-      catch (e) { console.error('[profiles] could not read', file, e.message); }
+      try {
+        const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
+        const profiles = raw.v === 2 ? raw.profiles : raw;                       // v1 files were just { key: profile }
+        for (const [k, v] of Object.entries(profiles || {})) this.map.set(k, this._clean(v));
+        for (const [k, v] of Object.entries(raw.accounts || {})) if (v?.profileKey && this.map.has(v.profileKey) && v.salt && v.hash) this.accounts.set(k, v);
+        const now = Date.now();
+        for (const [k, v] of Object.entries(raw.sessions || {})) if (this.map.has(v?.key) && now - (v.t || 0) < SESSION_DAYS * 864e5) this.sessions.set(k, v);
+      } catch (e) { console.error('[profiles] could not read', file, e.message); }
     }
   }
 
@@ -41,8 +52,55 @@ export class ProfileStore {
     const stats = {}; for (const k of STAT_KEYS) stats[k] = Number.isFinite(v?.stats?.[k]) && v.stats[k] >= 0 ? v.stats[k] : 0;
     const rating = Number.isFinite(v?.rating) ? Math.max(MIN_RATING, Math.round(v.rating)) : START_RATING;
     const games = Number.isFinite(v?.games) && v.games > 0 ? Math.floor(v.games) : 0;
-    return { username: cleanUsername(v?.username) || 'Player', loadout: cleanLoadout(v?.loadout), stats, rating, games, created: v?.created || Date.now() };
+    return { username: cleanUsername(v?.username) || 'Player', loadout: cleanLoadout(v?.loadout), stats, rating, games, guest: v?.guest !== false, created: v?.created || Date.now() };
   }
+
+  /** The profile key a token belongs to: a logged-in session maps to its account's profile, anything else is a guest profile. */
+  keyOf(token) {
+    const h = ProfileStore.keyFor(token); if (!h) return null;
+    const s = this.sessions.get(h); if (s) { s.t = Date.now(); return s.key; }
+    return h;
+  }
+
+  static validUsername(n) { return typeof n === 'string' && USERNAME_RE.test(n) && !/^guest/i.test(n); }
+  static validPassword(p) { return typeof p === 'string' && p.length >= PASSWORD_MIN && p.length <= PASSWORD_MAX; }
+
+  _newSession(profileKey) {
+    const token = crypto.randomBytes(24).toString('hex');
+    this.sessions.set(ProfileStore.keyFor(token), { key: profileKey, t: Date.now() });
+    const mine = [...this.sessions.entries()].filter(([, v]) => v.key === profileKey).sort((a, b) => a[1].t - b[1].t);
+    while (mine.length > MAX_SESSIONS) this.sessions.delete(mine.shift()[0]);   // oldest devices are logged out
+    this._touch(); return token;
+  }
+
+  /** Create an account. If `guestToken` belongs to a guest profile, its stats / loadout / rating move into the account. */
+  async register(username, password, guestToken = null) {
+    if (!ProfileStore.validUsername(username)) return { error: 'Username: 3-16 letters, numbers or _ (cannot start with "Guest").' };
+    if (!ProfileStore.validPassword(password)) return { error: `Password: ${PASSWORD_MIN}-${PASSWORD_MAX} characters.` };
+    const lname = username.toLowerCase();
+    if (this.accounts.has(lname)) return { error: 'That username is taken.' };
+    if (this.map.size >= MAX_PROFILES) return { error: 'The server is full.' };
+    const salt = crypto.randomBytes(16), hash = await scrypt(password, salt);
+    if (this.accounts.has(lname)) return { error: 'That username is taken.' };          // someone registered it while we were hashing
+    const gk = ProfileStore.keyFor(guestToken), guest = gk && !this.sessions.has(gk) ? this.map.get(gk) : null;
+    const profileKey = crypto.randomBytes(16).toString('hex');
+    const base = guest ? { ...guest, loadout: guest.loadout, stats: guest.stats } : {};
+    const prof = this._clean({ ...base, username, guest: false });
+    this.map.set(profileKey, prof);
+    if (guest) this.map.delete(gk);
+    this.accounts.set(lname, { username, profileKey, salt: salt.toString('hex'), hash: hash.toString('hex'), created: Date.now() });
+    return { token: this._newSession(profileKey), profile: prof };
+  }
+
+  async login(username, password) {
+    const acc = typeof username === 'string' ? this.accounts.get(username.toLowerCase()) : null;
+    const salt = acc ? Buffer.from(acc.salt, 'hex') : crypto.randomBytes(16);       // same work whether or not the name exists
+    const hash = await scrypt(typeof password === 'string' ? password.slice(0, PASSWORD_MAX) : '', salt);
+    if (!acc || !crypto.timingSafeEqual(hash, Buffer.from(acc.hash, 'hex'))) return { error: 'Wrong username or password.' };
+    return { token: this._newSession(acc.profileKey), profile: this.map.get(acc.profileKey) };
+  }
+
+  logout(token) { const h = ProfileStore.keyFor(token); if (h && this.sessions.delete(h)) this._touch(); }
 
   get size() { return this.map.size; }
   /** The stored profile for a token key, or null. */
@@ -54,7 +112,7 @@ export class ProfileStore {
     let p = this.map.get(key), created = false;
     if (!p) {
       if (this.map.size >= MAX_PROFILES) return null;
-      p = this._clean({ username: prefs.username, loadout: prefs.loadout });
+      p = this._clean({ username: guestName(), loadout: prefs.loadout, guest: true });
       this.map.set(key, p); created = true; this._touch();
     }
     return { profile: p, created };
@@ -62,7 +120,6 @@ export class ProfileStore {
 
   setPrefs(key, prefs) {
     const p = this.map.get(key); if (!p) return null;
-    const name = cleanUsername(prefs.username); if (name) p.username = name;
     if (prefs.loadout) p.loadout = cleanLoadout(prefs.loadout);
     this._touch(); return p;
   }
@@ -83,7 +140,7 @@ export class ProfileStore {
 
   /** Global leaderboard: everyone with at least one rated game, best rating first. */
   leaderboard(limit = 50, myKey = null) {
-    const rows = [...this.map.entries()].filter(([, p]) => p.games > 0)
+    const rows = [...this.map.entries()].filter(([, p]) => p.games > 0 && !p.guest)
       .sort((a, b) => b[1].rating - a[1].rating || b[1].games - a[1].games || a[1].username.localeCompare(b[1].username));
     const row = ([k, p], i) => ({ rank: i + 1, username: p.username, rating: p.rating, games: p.games, wins: p.stats.wins, ...(k === myKey ? { you: true } : {}) });
     const top = rows.slice(0, limit).map(row);
@@ -98,7 +155,7 @@ export class ProfileStore {
     try {
       fs.mkdirSync(path.dirname(this.file), { recursive: true });
       const tmp = this.file + '.tmp';
-      fs.writeFileSync(tmp, JSON.stringify(Object.fromEntries(this.map)));
+      fs.writeFileSync(tmp, JSON.stringify({ v: 2, profiles: Object.fromEntries(this.map), accounts: Object.fromEntries(this.accounts), sessions: Object.fromEntries(this.sessions) }));
       fs.renameSync(tmp, this.file); this.dirty = false;
     } catch (e) { console.error('[profiles] save failed:', e.message); }
   }
@@ -106,4 +163,4 @@ export class ProfileStore {
   close() { if (this.timer) { clearTimeout(this.timer); this.timer = null; } this.flush(); }
 }
 
-export function publicProfile(p) { return { username: p.username, loadout: p.loadout, stats: p.stats, rating: p.rating, games: p.games }; }
+export function publicProfile(p) { return { username: p.username, loadout: p.loadout, stats: p.stats, rating: p.rating, games: p.games, guest: !!p.guest }; }

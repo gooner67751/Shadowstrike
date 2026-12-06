@@ -287,7 +287,7 @@ defUtil({
 defUtil({
   id: 'med_kit', name: 'Med Kit', cls: 'Medical', slot: SLOT.UTILITY_1, heal: { total: 60, time: 4 },
   desc: 'Patch yourself up: restores 60 HP over 4 seconds. One per life.',
-  fire: { mode: 'semi', rpm: 60 }, damage: 0, headMult: 1,
+  fire: { mode: 'semi', rpm: 120 }, damage: 0, headMult: 1,
   range: { falloffStart: 50, falloffEnd: 100, minMult: 1, max: 1 },
   mag: 1, reserve: 0, equipTime: 0.5,
   spread: NO_SPREAD, recoil: { pitch: 0.2, pitchRand: 0, yaw: 0, recover: 12, delay: 0.05, adsMult: 1 },
@@ -303,10 +303,10 @@ defUtil({
 });
 
 defUtil({
-  id: 'grappling_hook', name: 'Grappling Hook', cls: 'Gadget', slot: SLOT.UTILITY_1, grapple: { range: 65, speed: 26, maxTime: 4 },
-  desc: 'Fire a hook at a wall, a player or even a grenade and reel yourself in. 1 s cooldown, 65 m range.',
-  fire: { mode: 'semi', rpm: 120 }, damage: 0, headMult: 1,
-  range: { falloffStart: 50, falloffEnd: 100, minMult: 1, max: 65 },
+  id: 'grappling_hook', name: 'Grappling Hook', cls: 'Gadget', slot: SLOT.UTILITY_1, grapple: { range: 20, speed: 26, maxTime: 2 },
+  desc: 'Fire a hook at a wall, a player or even a grenade and reel yourself in. 2.3 s cooldown, 20 m range.',
+  fire: { mode: 'semi', rpm: 26.1 }, damage: 0, headMult: 1,
+  range: { falloffStart: 50, falloffEnd: 100, minMult: 1, max: 20 },
   mag: 1, reserve: 0, equipTime: 0.4,
   spread: NO_SPREAD, recoil: { pitch: 0.6, pitchRand: 0, yaw: 0, recover: 12, delay: 0.05, adsMult: 1 },
   ads: { fov: 80, time: 0.1, speedMult: 1, sens: 1, scope: false },

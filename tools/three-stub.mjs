@@ -46,6 +46,7 @@ export class PerspectiveCamera extends Object3D {
 }
 export class Material { constructor(o = {}) { Object.assign(this, o); this.color = new Color(o.color ?? 0); this.emissive = new Color(0); } }
 export class MeshStandardMaterial extends Material {}
+export class ShaderMaterial extends Material { constructor(o) { super(o); this.uniforms = o?.uniforms || {}; } }
 export class MeshBasicMaterial extends Material { constructor(o) { super(o); this.basic = true; } }
 export class LineBasicMaterial extends Material {}
 export class PointsMaterial extends Material {}

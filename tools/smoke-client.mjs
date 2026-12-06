@@ -253,6 +253,15 @@ A.enterMatch('deathmatch'); ok(!document.body.classList.contains('in-sandbox') &
 
   ok(await A.syncProfile() && A.isServerProfile(), 'client loads its profile from the server');
   ok(A.profile.stats.kills === 0 && A.profile.stats.wins === 0, 'server profile replaces the local stats (fresh account = zeros)');
+  // account screen: a guest can create an account; the name follows the account everywhere
+  ok(/^Guest/.test(A.profile.username) && /Guest/.test(els['acct-line'].textContent) && els['acct-btn'].textContent.startsWith('LOG IN'), 'a new player is a guest and the menu says so');
+  els['auth-user'].value = 'SmokeUser'; els['auth-pass'].value = 'secret123';
+  els['auth-tab-reg']._l.click[0]({});
+  await els['auth-form']._l.submit[0]({ preventDefault() {} });
+  ok(await until(() => A.profile.username === 'SmokeUser'), 'creating an account sets the username (' + A.profile.username + ')');
+  ok(/Logged in as SmokeUser/.test(els['acct-line'].textContent) && els['acct-btn'].textContent === 'LOG OUT', 'the menu shows the account and offers LOG OUT');
+  ok(!els.auth.classList.contains('open'), 'the account screen closes');
+  els.play._l.click[0]({});                                   // the pointer was released while the screen was open: lock it again
   A.enterLobby(); A.enterMatch('deathmatch');
   ok(await until(() => A.getNet()), 'client connects to the server');
   ok(/ONLINE/.test(els['mode-label'].textContent) && A.getDm() === null, 'deathmatch runs online (no local rules)');
@@ -332,14 +341,10 @@ ok(A.pickupVis.map.size === 3, 'online: ammo crates and armor pieces are drawn (
 }
 
 
-// ---------------------------------------------------------------- name change
+// ---------------------------------------------------------------- the name comes from the account
 {
   A.enterLobby();
-  const nb = els['lo-name'];
-  nb.value = '  <b>Ghost\u0000Rider</b>_longlonglong '; nb._l.change[0]({});
-  ok(!/[<>&\u0000]/.test(A.profile.username) && A.profile.username.length === 16 && A.profile.username.startsWith('bGhostRider'), 'name is cleaned (no markup, max 16)');
-  nb.value = 'Ghost'; nb._l.change[0]({}); ok(A.profile.username === 'Ghost' && els['name-card'].textContent === 'Ghost', 'name changes and the name card updates');
-  nb.value = '   '; nb._l.change[0]({}); ok(A.profile.username === 'Ghost' && nb.value === 'Ghost', 'blank name keeps the old one');
+  ok(A.profile.username === 'SmokeUser' && els['name-card'].textContent === 'SmokeUser', 'name tag, name card and profile all use the account username');
 }
 
 // ---------------------------------------------------------------- Knife + Med Kit in a real match (sandbox)

@@ -2,7 +2,7 @@ import { DEFAULT_LOADOUT, validForSlot } from '../../../shared/weapons.js';
 
 // Player profile: username, loadout, lifetime stats. A copy lives in this browser (localStorage) so the game works
 // offline; when the server is reachable it keeps the real copy (see syncProfile / pushPrefs) and is the only thing
-// that can change your stats. Identity = a random secret token kept in this browser (no passwords).
+// that can change your stats. Identity = a secret token kept in this browser: a guest token, or the session token you get when you log in to an account.
 const KEY = 'arena-strike.profile.v1';
 export const DEFAULT_STATS = { kills: 0, deaths: 0, wins: 0, losses: 0, damage: 0, playtime: 0, xp: 0 };
 
@@ -15,7 +15,7 @@ export function levelFromXp(xp) {
 export function loadProfile() {
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch { saved = {}; }
-  const name = typeof saved.username === 'string' && saved.username.trim() ? saved.username.trim().slice(0, 16) : 'Player' + Math.floor(1000 + Math.random() * 9000);
+  const name = typeof saved.username === 'string' && saved.username.trim() ? saved.username.trim().slice(0, 16) : 'Guest' + Math.floor(1000 + Math.random() * 9000);
   const lo = saved.loadout || {};
   const profile = {
     username: name,
@@ -44,6 +44,20 @@ export function getToken() {
   try { localStorage.setItem(TOKEN_KEY, memToken); } catch { /* keep in memory */ }
   return memToken;
 }
+
+/** Replace the saved token (after logging in / out). */
+export function setToken(t) { memToken = t; try { if (t) localStorage.setItem(TOKEN_KEY, t); else localStorage.removeItem(TOKEN_KEY); } catch { /* keep in memory */ } }
+
+async function authCall(path, body) {
+  try {
+    const r = await fetch(`${location.protocol}//${location.host}/api/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Token': getToken() }, body: JSON.stringify(body || {}) });
+    const j = await r.json().catch(() => ({}));
+    return r.ok ? j : { error: j.error || 'Something went wrong.' };
+  } catch { return { error: 'Cannot reach the server.' }; }
+}
+export const registerAccount = (username, password) => authCall('register', { username, password });
+export const loginAccount = (username, password) => authCall('login', { username, password });
+export async function logoutAccount() { await authCall('logout'); setToken(null); }
 
 function apiUrl() { return `${location.protocol}//${location.host}/api/profile`; }
 
