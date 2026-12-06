@@ -303,10 +303,10 @@ defUtil({
 });
 
 defUtil({
-  id: 'grappling_hook', name: 'Grappling Hook', cls: 'Gadget', slot: SLOT.UTILITY_1, grapple: { range: 45, speed: 26, maxTime: 3 },
-  desc: 'Fire a hook at a wall, a player or even a grenade and reel yourself in. 2.3 s cooldown, 45 m range.',
+  id: 'grappling_hook', name: 'Grappling Hook', cls: 'Gadget', slot: SLOT.UTILITY_1, grapple: { range: 60, speed: 26, maxTime: 3.5 },
+  desc: 'Fire a hook at a wall, a player or even a grenade and reel yourself in. 2.3 s cooldown, 60 m range.',
   fire: { mode: 'semi', rpm: 26.1 }, damage: 0, headMult: 1,
-  range: { falloffStart: 50, falloffEnd: 100, minMult: 1, max: 45 },
+  range: { falloffStart: 50, falloffEnd: 100, minMult: 1, max: 60 },
   mag: 1, reserve: 0, equipTime: 0.4,
   spread: NO_SPREAD, recoil: { pitch: 0.6, pitchRand: 0, yaw: 0, recover: 12, delay: 0.05, adsMult: 1 },
   ads: { fov: 80, time: 0.1, speedMult: 1, sens: 1, scope: false },
