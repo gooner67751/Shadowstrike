@@ -110,6 +110,7 @@ export class Sfx {
     if (!this.ctx) return; const t = this._t, v = Math.max(0.15, near);
     if (kind === 'frag') { this._tone(t, 120, 30, 0.6, 0.8 * v, 'sawtooth'); this._noise(t, 0.55, { type: 'lowpass', freq: 900, gain: 0.9 * v }); }
     else if (kind === 'shockwave') { this._tone(t, 220, 40, 0.5, 0.7 * v, 'sine'); this._noise(t, 0.3, { type: 'lowpass', freq: 500, gain: 0.5 * v }); }
+    else if (kind === 'vortex') { this._tone(t, 60, 400, 0.5, 0.6 * v, 'sine'); this._noise(t, 0.4, { type: 'bandpass', freq: 700, gain: 0.4 * v }); }
     else if (kind === 'flash') { this._tone(t, 3200, 2800, 0.5, 0.25 * v, 'sine'); this._noise(t, 0.12, { type: 'highpass', freq: 3000, gain: 0.6 * v }); }
     else if (kind === 'smoke') this._noise(t, 0.9, { type: 'bandpass', freq: 1800, gain: 0.35 * v });
     else if (kind === 'incendiary') { this._noise(t, 0.7, { type: 'lowpass', freq: 1200, gain: 0.6 * v }); this._tone(t, 180, 60, 0.4, 0.4 * v, 'triangle'); }

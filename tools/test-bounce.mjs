@@ -13,8 +13,8 @@ ok(validForSlot('secondary', 'ricochet') && validForSlot('primary', 'grappling_h
 ok(!WEAPON_LIST.some((w) => w.id === 'lmg') && DEFAULT_LOADOUT.utility1 === 'knife', 'no LMG; the default utility is the knife');
 { const w = new CollisionWorld(); w.addBox([-5, 0, -9], [5, 6, -8], 'wall'); const { sys } = mk([], w);
   sys.shoot('a', [0, 1.5, 0], [0, 0, -1], B); run(sys, 0.1);
-  const b = sys.bullets[0]; ok(b && b.vel[2] < -50, 'the bullet flies at ~60 m/s');
-  run(sys, 0.3); ok(sys.bullets.length === 1 && sys.bullets[0].vel[2] > 50 && sys.bullets[0].bounces >= 1, 'it bounces straight back off a wall'); }
+  const b = sys.bullets[0]; ok(b && b.vel[2] < -20, 'the bullet flies at ~25 m/s');
+  run(sys, 0.5); ok(sys.bullets.length === 1 && sys.bullets[0].vel[2] > 20 && sys.bullets[0].bounces >= 1, 'it bounces straight back off a wall'); }
 // 4 bounces then gone: two parallel walls
 { const w = new CollisionWorld(); w.addBox([-5, 0, -9], [5, 6, -8], 'wall'); w.addBox([-5, 0, 8], [5, 6, 9], 'wall'); const { sys } = mk([], w);
   sys.shoot('a', [0, 1.5, 0], [0, 0, -1], B);
@@ -47,4 +47,23 @@ ok(!WEAPON_LIST.some((w) => w.id === 'lmg') && DEFAULT_LOADOUT.utility1 === 'kni
   ok(A.slots[2].def.id === 'ricochet' && room.grenades.bullets.length + (Bp.hp < 250 ? 1 : 0) >= 1, 'the server spawned a bullet'); tick(30);
   ok(Bp.hp === 250 - 24 && ca.msgs.some((m) => m.t === 'hit' && m.damage === 24), `the server applied 24 damage (hp ${Bp.hp})`);
   ok(cb.msgs.some((m) => m.t === 'snap') && cb.msgs.some((m) => m.t === 'shot' && m.w === 'ricochet'), 'others get the shot and snapshots'); }
+// ---- grenade pickups + vortex online
+{ const { GameRoom } = await import('../server/GameRoom.js'); const { loadArena } = await import('../server/world.js'); const { PICKUPS } = await import('../shared/pickups.js'); const arena = loadArena();
+  const room = new GameRoom({ world: arena.world, spawns: arena.spawns, half: arena.half, dm: { minPlayers: 2, countdown: 0.1 } });
+  const mkC = () => ({ msgs: [], send(t) { this.msgs.push(JSON.parse(t)); } }), ca = mkC(), cb = mkC();
+  const A = room.join(ca, { name: 'A', loadout: { utility1: 'vortex_grenade', utility2: 'frag_grenade' } }), Bp = room.join(cb, { name: 'B', loadout: {} });
+  const tick = (n) => { for (let i = 0; i < n; i++) room.tick(1 / 30); }; tick(20);
+  ok(room.pickups.items.filter((i) => i.type === 'grenade').length === 4 && PICKUPS.grenade.count === 4, 'four grenade pickups are scattered around the map');
+  const g = room.pickups.items.find((i) => i.type === 'grenade');
+  A.pos = [g.x, g.y + 0.05, g.z]; tick(3); ok(!ca.msgs.some((m) => m.t === 'pk' && m.type === 'grenade') && room.pickups.items.some((i) => i.id === g.id), 'with both grenades still in hand it is left alone');
+  A.slots[4].mag = 0; tick(3); ok(A.slots[4].mag === 1 && ca.msgs.some((m) => m.t === 'pk' && m.type === 'grenade' && m.slot === 4), 'a thrown grenade is given back');
+  ok(!room.pickups.items.some((i) => i.id === g.id), 'the pickup is used up (and comes back later)');
+  // vortex: the server tells a player in range to reel in
+  const sp = arena.spawns[0]; Bp.pos = [sp.x, sp.y, sp.z]; A.pos = [sp.x + 30, sp.y, sp.z]; room.grenades.projs.push({ id: 900, kind: 'vortex', ownerId: A.id, age: 0, resting: true, pos: [sp.x + 0.5, sp.y + 0.12, sp.z + 1.5], vel: [0, 0, 0] }); tick(70);
+  const pm = cb.msgs.find((m) => m.t === 'pull'); ok(pm && pm.max === 5 && pm.g.length === 3 && pm.speed > 0, 'a player 2 m away gets a pull message'); }
+// ---- the player really moves: within 5 m you arrive on the grenade, from farther you travel 5 m
+{ const { PlayerController } = await import('../public/js/player/PlayerController.js');
+  const go = (gz) => { const p = new PlayerController(new CollisionWorld()); p.pos = [0, 0, 0]; p.startPull([0, 0.9, gz], 5, 30); for (let i = 0; i < 120 && p.grapple; i++) p.update(1 / 60, { forward: 0, strafe: 0, jump: false, yaw: 0 }); return -p.pos[2]; };
+  ok(Math.abs(go(-3) - 3) < 0.3, `3 m away: pulled right onto the grenade (${go(-3).toFixed(2)} m travelled)`);
+  ok(Math.abs(go(-12) - 5) < 0.3, `12 m away: pulled 5 m closer (${go(-12).toFixed(2)} m travelled)`); }
 console.log(`${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

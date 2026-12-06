@@ -131,6 +131,7 @@ try {
         hooks.onHit({ target: t, point: [t.group.position.x, t.group.position.y + 1, t.group.position.z], damage: res.dealt ?? amount, head: false, killed: !!res.killed });
       },
       impulse: (id, v) => { if (id === 'me') player.addImpulse(v); },
+      pull: (id, g, max, speed) => { if (id === 'me') player.startPull(g, max, speed); },
       flash: (id, s) => { if (id === 'me') hud.blind(s); },
       boom: (b) => { gren.boom(b); sfx.boom(b.kind, 1 - Math.hypot(b.pos[0] - player.pos[0], b.pos[2] - player.pos[2]) / 45); },
     },
@@ -458,7 +459,9 @@ try {
     n.on('armor', (m) => hud.setArmor(m.n));
     n.on('pk', (m) => {
       sfx.pickup();
-      if (m.type === 'armor') { hud.setArmor(m.armor); hud.toast(`+ARMOR  (${m.armor}/5)`); } else hud.toast(`+${m.amount} AMMO`);
+      if (m.type === 'armor') { hud.setArmor(m.armor); hud.toast(`+ARMOR  (${m.armor}/5)`); }
+      else if (m.type === 'grenade') { const ws = weapons.slots[m.slot]; if (ws) ws.mag = 1; hud.toast(`+${(m.name || 'GRENADE').toUpperCase()}`); }
+      else { const ws = weapons.slots[m.slot]; if (ws) ws.reserve = Math.min(ws.def.reserve, ws.reserve + m.amount); hud.toast(`+${m.amount} AMMO`); }
     });
     n.on('correct', (m) => { player.pos[0] = m.x; player.pos[1] = m.y; player.pos[2] = m.z; player.vel[0] = player.vel[1] = player.vel[2] = 0; });
     n.on('profile', (m) => { Object.assign(profile.stats, m.stats); saveProfile(profile); });
@@ -474,6 +477,7 @@ try {
     });
     n.on('boom', (m) => { gren.boom(m); sfx.boom(m.kind, 1 - Math.hypot(m.pos[0] - player.pos[0], m.pos[2] - player.pos[2]) / 45); });
     n.on('impulse', (m) => player.addImpulse(m.v));
+    n.on('pull', (m) => player.startPull(m.g, m.max, m.speed));
     n.on('flash', (m) => hud.blind(m.s));
     n.on('snap', (m) => { gren.syncProjectiles(m.gr || []); onlineState = m.state; dmFrozen = m.state.phase === 'countdown' || m.state.phase === 'waiting'; remote.sync(m.state.phase === 'waiting' ? [] : m.players, n.id); });
     n.on('close', () => {
@@ -721,7 +725,7 @@ try {
     // ---- grenades and the grappling hook rope ----
     if (mode === 'match' && !net) { grenadeSim.update(dt, now); gren.syncProjectiles(grenadeSim.list()); }
     gren.update(dt);
-    if (player.grapple) { const hand = new THREE.Vector3(0.22, -0.22, -0.45); gfx.camera.localToWorld(hand); gren.setRope([hand.x, hand.y, hand.z], player.grapple.anchor); } else gren.setRope(null, null);
+    if (player.grapple && player.grapple.anchor) { const hand = new THREE.Vector3(0.22, -0.22, -0.45); gfx.camera.localToWorld(hand); gren.setRope([hand.x, hand.y, hand.z], player.grapple.anchor); } else gren.setRope(null, null);
 
     // ---- online deathmatch ----
     if (net) {

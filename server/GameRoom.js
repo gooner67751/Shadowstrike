@@ -54,7 +54,7 @@ class ServerPlayer {
   send(obj) { try { this.conn.send(JSON.stringify(obj)); } catch { /* socket gone */ } }
 }
 
-const GRENADE_NAMES = { bounce: 'Ricochet', frag: 'Frag Grenade', shockwave: 'Shockwave Grenade', incendiary: 'Incendiary Grenade', smoke: 'Smoke Grenade', flash: 'Flash Grenade' };
+const GRENADE_NAMES = { bounce: 'Ricochet', vortex: 'Vortex Grenade', frag: 'Frag Grenade', shockwave: 'Shockwave Grenade', incendiary: 'Incendiary Grenade', smoke: 'Smoke Grenade', flash: 'Flash Grenade' };
 
 export class GameRoom {
   /** @param {{world:object, spawns:{x,y,z,yaw}[], mode?:'deathmatch'|'gungame', rng?:()=>number, dm?:object}} o */
@@ -72,6 +72,7 @@ export class GameRoom {
       hooks: {
         damage: (id, amount, ownerId, kind) => this._blast(id, amount, ownerId, kind),
         impulse: (id, v) => { const q = this.players.get(id); if (q) { q.boostUntil = this.time + 1.6; q.send({ t: 'impulse', v: v.map((x) => +x.toFixed(2)) }); } },
+        pull: (id, g, max, speed) => { const q = this.players.get(id); if (q) { q.boostUntil = this.time + 1.6; q.send({ t: 'pull', g: g.map((x) => +x.toFixed(2)), max, speed }); } },
         flash: (id, sec) => this.players.get(id)?.send({ t: 'flash', s: sec }),
         boom: (b) => this._broadcast({ t: 'boom', kind: b.kind, pos: b.pos.map((x) => +x.toFixed(2)), radius: b.radius, duration: b.duration }),
       },
@@ -206,17 +207,21 @@ export class GameRoom {
     if (this.pickups.update(this.time)) this._broadcast({ t: 'pickups', list: this.pickups.list() });
     for (const p of this.players.values()) {
       if (!p.alive) continue;
-      const it = this.pickups.near(p.pos, (c) => (c.type === 'armor' ? p.armor < PICKUPS.armor.max : !!this._ammoTarget(p)));
+      const it = this.pickups.near(p.pos, (c) => (c.type === 'armor' ? p.armor < PICKUPS.armor.max : c.type === 'grenade' ? !!this._grenadeSlot(p) : !!this._ammoTarget(p)));
       if (!it) continue;
       if (it.type === 'armor') { p.armor++; p.send({ t: 'pk', type: 'armor', armor: p.armor }); }
+      else if (it.type === 'grenade') { const n = this._grenadeSlot(p); p.slots[n].mag = 1; p.send({ t: 'pk', type: 'grenade', slot: n, name: p.slots[n].def.name }); }
       else {
         const ws = this._ammoTarget(p), add = Math.min(PICKUPS.ammo.amount, ws.def.reserve - ws.reserve);
-        ws.reserve += add; p.send({ t: 'pk', type: 'ammo', amount: add, weapon: ws.def.name });
+        ws.reserve += add; p.send({ t: 'pk', type: 'ammo', amount: add, weapon: ws.def.name, slot: p.slots[1] === ws ? 1 : 2 });
       }
       this.pickups.take(it.id, this.time);
       this._broadcast({ t: 'pickups', list: this.pickups.list() });
     }
   }
+
+  /** Grenade pickup: the slot (4, then 3) holding a grenade that has been thrown. */
+  _grenadeSlot(p) { for (const n of [4, 3]) { const ws = p.slots[n]; if (ws && ws.def.grenade && ws.mag === 0) return n; } return null; }
 
   /** Which weapon an ammo crate refills: the one in your hands, else your primary, else your secondary. */
   _ammoTarget(p) {

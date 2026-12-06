@@ -12,13 +12,17 @@ export class PickupVisuals {
       add(new THREE.BoxGeometry(0.62, 0.38, 0.4), mat(0x4b5a2c), 0, 0.3, 0);               // olive crate
       add(new THREE.BoxGeometry(0.64, 0.1, 0.42), mat(0xffc533, 0xffa500, 0.6), 0, 0.3, 0);  // yellow band
       add(new THREE.BoxGeometry(0.2, 0.06, 0.2), mat(0x2b3320), 0, 0.52, 0);               // handle
+    } else if (type === 'grenade') {
+      add(new THREE.SphereGeometry(0.2, 14, 10), mat(0x5a7d3a, 0x76ff03, 0.45), 0, 0.42, 0);   // green grenade
+      add(new THREE.CylinderGeometry(0.07, 0.07, 0.1, 10), mat(0x23272f), 0, 0.66, 0);
+      add(new THREE.BoxGeometry(0.34, 0.04, 0.04), mat(0xc9d1de), 0.1, 0.74, 0);
     } else {
       add(new THREE.BoxGeometry(0.5, 0.58, 0.22), mat(0x27a8d8, 0x1ec8ff, 0.7), 0, 0.5, 0);   // vest
       add(new THREE.BoxGeometry(0.18, 0.12, 0.24), mat(0x1b7fa3, 0x1ec8ff, 0.4), -0.2, 0.84, 0);
       add(new THREE.BoxGeometry(0.18, 0.12, 0.24), mat(0x1b7fa3, 0x1ec8ff, 0.4), 0.2, 0.84, 0);
     }
     // faint light column so it can be spotted from afar
-    const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 3, 12, 1, true), new THREE.MeshBasicMaterial({ color: type === 'ammo' ? 0xffc533 : 0x40d0ff, transparent: true, opacity: 0.16, depthWrite: false }));
+    const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 3, 12, 1, true), new THREE.MeshBasicMaterial({ color: type === 'ammo' ? 0xffc533 : type === 'grenade' ? 0x76ff03 : 0x40d0ff, transparent: true, opacity: 0.16, depthWrite: false }));
     beam.position.y = 1.5; g.add(beam);
     return g;
   }

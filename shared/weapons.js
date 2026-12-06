@@ -251,9 +251,9 @@ def({
 });
 
 def({
-  id: 'ricochet', name: 'Ricochet', cls: 'Bouncing Pistol', slot: SLOT.SECONDARY, bounce: { speed: 60, bounces: 4, life: 6 },
-  desc: 'Fires slow glowing bullets that bounce off walls and the floor. Each one vanishes after 4 bounces (or 6 s). They can hit you too once they have bounced.',
-  fire: { mode: 'semi', rpm: 300 },
+  id: 'ricochet', name: 'Ricochet', cls: 'Bouncing Pistol', slot: SLOT.SECONDARY, bounce: { speed: 25, bounces: 4, life: 6 },
+  desc: 'Fully automatic, 700 RPM. Fires slow glowing bullets (25 m/s) that bounce off walls and the floor. Each one vanishes after 4 bounces (or 6 s). They can hit you too once they have bounced.',
+  fire: { mode: 'auto', rpm: 700 },
   damage: 24, headMult: 1.5,
   range: { falloffStart: 400, falloffEnd: 500, minMult: 1, max: 500 },
   mag: 14, reserve: 84, reload: { type: 'mag', time: 1.8, emptyTime: 2.0 }, equipTime: 0.3,
@@ -335,13 +335,14 @@ const grenadeDef = (id, name, slot, kind, desc, color) => defUtil({
   },
 });
 grenadeDef('shockwave_grenade', 'Shockwave Grenade', SLOT.UTILITY_1, 'shockwave', 'Detonates in a pulse that knocks players back. One per life.', 0x4cc9f0);
+grenadeDef('vortex_grenade', 'Vortex Grenade', SLOT.UTILITY_1, 'vortex', 'A reversed shockwave: after 1.8 s it sucks players within 12 m toward it. Anyone within 5 m is pulled right onto it; anyone farther is pulled 5 m closer. One per life.', 0x9b5de5);
 grenadeDef('frag_grenade', 'Frag Grenade', SLOT.UTILITY_2, 'frag', 'Explodes after 2.4 s and fires a burst of rays in every direction. Each ray that hits you adds damage, so standing close is deadly (up to 320) and far away barely hurts. Walls block rays. One per life.', 0x5a7d3a);
 grenadeDef('smoke_grenade', 'Smoke Grenade', SLOT.UTILITY_2, 'smoke', 'Creates a thick cloud for 9 seconds that hides what is behind it. One per life.', 0x9aa3b2);
 grenadeDef('flash_grenade', 'Flash Grenade', SLOT.UTILITY_2, 'flash', 'Blinds anyone looking at it (up to 3.5 s), including you. One per life.', 0xf2f2f2);
 grenadeDef('incendiary_grenade', 'Incendiary Grenade', SLOT.UTILITY_2, 'incendiary', 'Bursts into flames on impact: 14 damage per second to anyone standing in it for 6 s. One per life.', 0xff7a1a);
 
 /** Utilities that can actually be used in a match. */
-export const PLAYABLE_UTILITIES = new Set(['knife', 'med_kit', 'shockwave_grenade', 'frag_grenade', 'smoke_grenade', 'flash_grenade', 'incendiary_grenade']);
+export const PLAYABLE_UTILITIES = new Set(['knife', 'med_kit', 'shockwave_grenade', 'vortex_grenade', 'frag_grenade', 'smoke_grenade', 'flash_grenade', 'incendiary_grenade']);
 export const isPlayableUtility = (id) => PLAYABLE_UTILITIES.has(id);
 
 // ============================ API ============================
@@ -379,6 +380,7 @@ export const UTILITIES = [
   { id: 'knife', name: 'Knife', slot: SLOT.UTILITY_1, desc: 'Fast, silent melee. Lethal up close.' },
   { id: 'shockwave_grenade', name: 'Shockwave Grenade', slot: SLOT.UTILITY_1, desc: 'Detonates in a pulse that knocks players back.' },
   // Slot 4: secondary utilities (grenades)
+  { id: 'vortex_grenade', name: 'Vortex Grenade', slot: SLOT.UTILITY_1, desc: 'Reversed shockwave: sucks players toward the grenade.' },
   { id: 'frag_grenade', name: 'Frag Grenade', slot: SLOT.UTILITY_2, desc: 'Explodes after a short fuse. Heavy damage in a small radius.' },
   { id: 'smoke_grenade', name: 'Smoke Grenade', slot: SLOT.UTILITY_2, desc: 'Blocks line of sight for a few seconds.' },
   { id: 'flash_grenade', name: 'Flash Grenade', slot: SLOT.UTILITY_2, desc: 'Blinds players who are looking at it.' },

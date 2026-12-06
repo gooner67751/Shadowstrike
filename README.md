@@ -35,11 +35,11 @@ Open the page, click PLAY, walk around the lobby. Portals start Deathmatch, Gun 
 - **Aim:** a shot goes where the crosshair points, plus a small random spread (55% of the base values, `SPREAD_SCALE` in `shared/combat.js`); spread grows when moving, jumping or firing and shrinks when crouching or aiming.
 - **No recoil climb.** Each shot pushes you backwards instead (shotgun and sniper most, SMG least, less when aiming).
 - **Hitboxes** (head and body) shrink when crouching, identically on server and client. Dead players can't be hit and shots only count in a live round.
-- **Pickups (online):** 2 ammo crates (+20 ammo) and 1 armor piece lie around the map. A taken crate returns after 90 s, armor after 150 s, somewhere else; everything is re-scattered each round. Armor: up to 5 pieces, lost on death; each piece gives an 8% chance (max 40%) that a hit only does half damage. Tunables: `shared/pickups.js`.
+- **Pickups (online):** 2 ammo crates (+20 ammo), 4 grenade pickups (refill a thrown grenade, 60 s respawn) and 1 armor piece lie around the map. A taken crate returns after 90 s, armor after 150 s, somewhere else; everything is re-scattered each round. Armor: up to 5 pieces, lost on death; each piece gives an 8% chance (max 40%) that a hit only does half damage. Tunables: `shared/pickups.js`.
 
 ## Grappling Hook and Ricochet
 - **Grappling Hook** is a *primary* choice (it replaced the LMG). Fire at anything up to 60 m away (walls, floor, players, thrown grenades) and be pulled to that point; 2.3 s cooldown. It does no damage, so a player who picks it has no gun in slot 1.
-- **Ricochet** is a *secondary* gun: slow glowing bullets (60 m/s, 24 damage, x1.5 head) that bounce off walls and the floor. A bullet disappears after 4 bounces or 6 s. Your own bullet can hit you once it has bounced. Simulated by the server online (same code offline in `shared/projectiles.js`).
+- **Ricochet** is a *secondary* gun: fully automatic (700 RPM) slow glowing bullets (25 m/s, 24 damage, x1.5 head) that bounce off walls and the floor. A bullet disappears after 4 bounces or 6 s. Your own bullet can hit you once it has bounced. Simulated by the server online (same code offline in `shared/projectiles.js`).
 
 ## Utilities
 Chosen at the loadout station (new profiles start with Knife + Frag Grenade). Press 3 / 4 in a match.
@@ -48,6 +48,7 @@ Chosen at the loadout station (new profiles start with Knife + Frag Grenade). Pr
 | 3 | Med Kit | Restores 60 HP over 4 s; one per life; can't be used at full health |
 | 3 | Knife | 55 damage, about 2.4 m reach, blocked by walls |
 | 3 | Shockwave Grenade | Pulse that knocks players back (including you) |
+| 3 | Vortex Grenade | A reversed shockwave: after 1.8 s it reels in every player within 12 m (line of sight needed, you included). Within 5 m you are pulled right onto it; farther away you are pulled 5 m closer, so you end up farther from it the farther away you were |
 | 4 | Frag Grenade | Fuse 2.4 s, then 1200 rays burst out in all directions (9 m). Every ray that hits you adds 3 damage (max 320, half to yourself), so close = huge damage, far = little, and walls block rays |
 | 4 | Smoke Grenade | Cloud for 9 s |
 | 4 | Flash Grenade | Blinds anyone facing it, up to 3.5 s (including you) |

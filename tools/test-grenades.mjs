@@ -4,7 +4,7 @@ let pass = 0, fail = 0;
 const ok = (c, m) => { if (c) pass++; else { fail++; console.log('FAIL ' + m); } };
 const mk = (targets, world = new CollisionWorld(), log = []) => {
   const sys = new GrenadeSystem({ world, getTargets: () => targets, hooks: {
-    damage: (id, a, o, k) => log.push(['dmg', id, a, o, k]), impulse: (id, v) => log.push(['imp', id, v]), flash: (id, s) => log.push(['flash', id, s]), boom: (e) => log.push(['boom', e.kind, e.pos]) } });
+    damage: (id, a, o, k) => log.push(['dmg', id, a, o, k]), impulse: (id, v) => log.push(['imp', id, v]), flash: (id, s) => log.push(['flash', id, s]), boom: (e) => log.push(['boom', e.kind, e.pos]), pull: (id, g, max, sp) => log.push(['pull', id, g, max, sp]) } });
   return { sys, log };
 };
 const run = (sys, sec) => { for (let t = 0; t < sec; t += 1 / 30) sys.update(1 / 30); };
@@ -63,5 +63,13 @@ const T = (id, x, z, extra = {}) => ({ id, pos: [x, 0, z], alive: true, dir: [0,
   inside.pos[0] = z.pos[0]; inside.pos[2] = z.pos[2]; outside.pos[0] = z.pos[0] + 8; outside.pos[2] = z.pos[2];
   run(sys, 2); const burns = log.filter((l) => l[0] === 'dmg' && l[1] === 'in'); ok(burns.length >= 3 && burns.every((b) => b[2] === 7 && b[4] === 'incendiary'), `standing in fire hurts (${burns.length} ticks)`);
   ok(!log.some((l) => l[0] === 'dmg' && l[1] === 'out'), 'outside the fire is safe'); run(sys, 6); ok(sys.zones.length === 0, 'fire burns out'); }
-ok(Object.keys(GRENADES).length === 5, 'five grenade kinds');
+ok(Object.keys(GRENADES).length === 6, 'six grenade kinds');
+// vortex: sucks players toward it; within 5 m they arrive on it, farther they only travel 5 m
+{ const w = new CollisionWorld(); w.addBox([-1, 0, -18], [1, 4, -17.5], 'cover');
+  const a = T('a', 3, -8), b = T('b', 0, -2), far = T('far', 0, 30), behind = T('behind', 0, -22), { sys, log } = mk([a, b, far, behind], w);
+  sys.projs.push({ id: 7, kind: 'vortex', ownerId: 'x', age: 0, resting: true, pos: [0, 0.12, -8], vel: [0, 0, 0] }); run(sys, 2.5);
+  const pulls = Object.fromEntries(log.filter((l) => l[0] === 'pull').map((l) => [l[1], l])); const d = (id) => pulls[id];
+  ok(d('a') && d('b') && d('a')[3] === 5, 'players in range are pulled (max 5 m)');
+  ok(!d('far') && !d('behind'), 'players out of range, or behind a wall, are not pulled');
+  ok(!log.some((l) => l[0] === 'dmg'), 'the vortex deals no damage'); }
 console.log(`${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

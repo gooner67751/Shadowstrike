@@ -37,7 +37,7 @@ const run = (room, n) => { for (let i = 0; i < n; i++) room.tick(1 / 30); };
   const A = room.join(ca, { name: 'A', loadout: { primary: 'assault_rifle', secondary: 'pistol' } }), B = room.join(cb, { name: 'B', loadout: { primary: 'smg', secondary: 'pistol' } });
   run(room, 20);
   ok(A.hp === 250 && A.armor === 0, 'players start with 250 HP and no armor');
-  ok(ca.msgs.find((m) => m.t === 'welcome').pickups.length === PICKUPS.ammo.count + PICKUPS.armor.count, 'client is told where the pickups are');
+  ok(ca.msgs.find((m) => m.t === 'welcome').pickups.length === PICKUPS.ammo.count + PICKUPS.armor.count + PICKUPS.grenade.count, 'client is told where the pickups are');
   const at = (type) => room.pickups.items.find((i) => i.type === type);
   // ammo
   const ar = A.slots[1]; ar.reserve = 10; A.slot = 1;

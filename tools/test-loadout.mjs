@@ -13,7 +13,7 @@ for (const w of WEAPON_LIST) {
 ok(weaponStatRows(WEAPON_LIST.find((w) => w.id === 'shotgun'))[6][2] === '1 shot', 'shotgun shows a 1-shot kill');
 
 // ---- utilities catalog
-ok(UTILITIES.length === 7 && UTILITIES.every((u) => u.implemented), 'all 7 utilities are usable');
+ok(UTILITIES.length === 8 && UTILITIES.every((u) => u.implemented), 'all 8 utilities are usable');
 ok(validForSlot('utility1', 'knife') && !validForSlot('utility2', 'knife') && validForSlot('utility2', 'frag_grenade'), 'utility slot rules');
 ok(validForSlot('primary', 'sniper') && !validForSlot('primary', 'pistol') && !validForSlot('secondary', 'nope'), 'weapon slot rules');
 

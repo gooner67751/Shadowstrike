@@ -205,6 +205,11 @@ PlayerController.prototype.addImpulse = function (v) {
 PlayerController.prototype.startGrapple = function (point, normal, g) {
   this.grapple = { target: [point[0] + normal[0] * 0.9, point[1] + normal[1] * 0.9 + 0.5, point[2] + normal[2] * 0.9], anchor: point, speed: g.speed, left: g.maxTime, age: 0 };
 };
+/** Vortex grenade: reel toward `g` (world point). Within `max` metres you arrive on it, farther away you only travel `max`. */
+PlayerController.prototype.startPull = function (g, max, speed) {
+  const c = [this.pos[0], this.pos[1] + this.height * 0.6, this.pos[2]], d = Math.hypot(g[0] - c[0], g[1] - c[1], g[2] - c[2]) || 1, m = Math.min(d, max);
+  this.grapple = { target: [c[0] + (g[0] - c[0]) / d * m, c[1] + (g[1] - c[1]) / d * m, c[2] + (g[2] - c[2]) / d * m], anchor: null, speed, left: 1.5, age: 0, exact: true };
+};
 PlayerController.prototype.cancelGrapple = function () { this.grapple = null; };
 
 /** One step of the pull. Returns true while still pulling. Jump lets go (and keeps your speed). */
@@ -213,8 +218,9 @@ PlayerController.prototype._pull = function (dt, cmd) {
   g.age += dt; g.left -= dt;
   const cx = this.pos[0], cy = this.pos[1] + this.height * 0.6, cz = this.pos[2];
   const dx = g.target[0] - cx, dy = g.target[1] - cy, dz = g.target[2] - cz, d = Math.hypot(dx, dy, dz);
-  if ((cmd.jump && g.age > 0.2) || g.left <= 0 || d < 1.3) {
-    const keep = d < 1.3 ? 0.35 : 0.8; this.vel[0] *= keep; this.vel[1] *= keep; this.vel[2] *= keep;
+  const arrive = g.exact ? 0.25 : 1.3;
+  if ((cmd.jump && g.age > 0.2 && !g.exact) || g.left <= 0 || d < arrive) {
+    const keep = d < arrive ? (g.exact ? 0.1 : 0.35) : 0.8; this.vel[0] *= keep; this.vel[1] *= keep; this.vel[2] *= keep;
     this.grapple = null; return false;
   }
   const s = Math.min(g.speed, d / dt);

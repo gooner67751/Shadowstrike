@@ -45,6 +45,11 @@ export class GrenadeFx {
       ring.rotation.x = -Math.PI / 2; ring.position.set(p[0], 0.08, p[2]); this.group.add(ring);
       const dome = this._sphere(1, 0x4cc9f0, 0.3, p);
       this._add({ meshes: [ring, dome], life: 0.55, update: (e, t) => { ring.scale.setScalar(0.5 + t * radius); dome.scale.setScalar(0.5 + t * radius * 0.6); ring.material.opacity = 0.9 * (1 - t); dome.material.opacity = 0.3 * (1 - t); } });
+    } else if (kind === 'vortex') {
+      const ring = new THREE.Mesh(new THREE.RingGeometry(0.85, 1, 48), new THREE.MeshBasicMaterial({ color: 0x9b5de5, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false }));
+      ring.rotation.x = -Math.PI / 2; ring.position.set(p[0], 0.08, p[2]); this.group.add(ring);
+      const dome = this._sphere(1, 0xb388ff, 0.35, p);
+      this._add({ meshes: [ring, dome], life: 0.7, update: (e, t) => { ring.scale.setScalar(Math.max(0.3, radius * (1 - t))); dome.scale.setScalar(Math.max(0.3, radius * 0.6 * (1 - t))); ring.material.opacity = 0.9 * (1 - t * 0.5); dome.material.opacity = 0.35 * (1 - t); } });
     } else if (kind === 'flash') {
       const f = this._sphere(1, 0xffffff, 1, p);
       this._add({ meshes: [f], life: 0.35, update: (e, t) => { f.scale.setScalar(0.5 + t * 2.5); f.material.opacity = 1 - t; } });

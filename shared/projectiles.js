@@ -6,6 +6,7 @@
 export const GRENADES = {
   frag:       { name: 'Frag Grenade',       fuse: 2.4, radius: 9,   rays: 1200, perRay: 3, maxDamage: 320, selfMult: 0.5, color: 0x5a7d3a },
   shockwave:  { name: 'Shockwave Grenade',  fuse: 1.6, radius: 8,   knock: 14, up: 6.5, color: 0x4cc9f0 },
+  vortex:     { name: 'Vortex Grenade',     fuse: 1.8, radius: 12,  pull: 5, speed: 30, color: 0x9b5de5 },
   smoke:      { name: 'Smoke Grenade',      fuse: 1.2, radius: 4.5, duration: 9, color: 0x9aa3b2 },
   flash:      { name: 'Flash Grenade',      fuse: 1.3, radius: 30,  maxBlind: 3.5, color: 0xf2f2f2 },
   incendiary: { name: 'Incendiary Grenade', fuse: 3.0, radius: 3.2, duration: 6, dps: 14, tick: 0.5, onImpact: true, color: 0xff7a1a },
@@ -172,6 +173,16 @@ export class GrenadeSystem {
         if (hl < 0.05) { hx = 1; hz = 0; } else { hx /= hl; hz /= hl; }
         const f = 1 - 0.6 * (d / def.radius);
         this.hooks.impulse?.(t.id, [hx * def.knock * f, def.up * f, hz * def.knock * f]);
+      }
+    } else if (p.kind === 'vortex') {
+      // Reversed shockwave: everyone in range (and in line of sight) is reeled toward the grenade. The host works out
+      // where they end up: within `pull` metres they arrive ON the grenade, farther away they only travel `pull` metres.
+      const g = [pos[0], pos[1] + 0.9, pos[2]];
+      for (const t of targets) {
+        if (!t.alive) continue;
+        const c = [t.pos[0], t.pos[1] + 1.0, t.pos[2]], d = len(sub(g, c));
+        if (d > def.radius || !this._clear(pos, c)) continue;
+        this.hooks.pull?.(t.id, g, def.pull, def.speed);
       }
     } else if (p.kind === 'flash') {
       for (const t of targets) {
