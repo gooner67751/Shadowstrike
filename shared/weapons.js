@@ -335,7 +335,7 @@ const grenadeDef = (id, name, slot, kind, desc, color) => defUtil({
   },
 });
 grenadeDef('shockwave_grenade', 'Shockwave Grenade', SLOT.UTILITY_1, 'shockwave', 'Detonates in a pulse that knocks players back. One per life.', 0x4cc9f0);
-grenadeDef('vortex_grenade', 'Vortex Grenade', SLOT.UTILITY_1, 'vortex', 'A reversed shockwave: after 1.8 s it sucks players within 12 m toward it. Anyone within 5 m is pulled right onto it; anyone farther is pulled 5 m closer. One per life.', 0x9b5de5);
+grenadeDef('vortex_grenade', 'Vortex Grenade', SLOT.UTILITY_1, 'vortex', 'A reversed shockwave: after 1.8 s it sucks players within 18 m toward it. Anyone within 10 m is pulled right onto it; anyone farther is pulled 10 m closer. One per life.', 0x9b5de5);
 grenadeDef('frag_grenade', 'Frag Grenade', SLOT.UTILITY_2, 'frag', 'Explodes after 2.4 s and fires a burst of rays in every direction. Each ray that hits you adds damage, so standing close is deadly (up to 320) and far away barely hurts. Walls block rays. One per life.', 0x5a7d3a);
 grenadeDef('smoke_grenade', 'Smoke Grenade', SLOT.UTILITY_2, 'smoke', 'Creates a thick cloud for 9 seconds that hides what is behind it. One per life.', 0x9aa3b2);
 grenadeDef('flash_grenade', 'Flash Grenade', SLOT.UTILITY_2, 'flash', 'Blinds anyone looking at it (up to 3.5 s), including you. One per life.', 0xf2f2f2);

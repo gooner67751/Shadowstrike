@@ -69,7 +69,7 @@ ok(Object.keys(GRENADES).length === 6, 'six grenade kinds');
   const a = T('a', 3, -8), b = T('b', 0, -2), far = T('far', 0, 30), behind = T('behind', 0, -22), { sys, log } = mk([a, b, far, behind], w);
   sys.projs.push({ id: 7, kind: 'vortex', ownerId: 'x', age: 0, resting: true, pos: [0, 0.12, -8], vel: [0, 0, 0] }); run(sys, 2.5);
   const pulls = Object.fromEntries(log.filter((l) => l[0] === 'pull').map((l) => [l[1], l])); const d = (id) => pulls[id];
-  ok(d('a') && d('b') && d('a')[3] === 5, 'players in range are pulled (max 5 m)');
+  ok(d('a') && d('b') && d('a')[3] === 10, 'players in range are pulled (max 10 m)');
   ok(!d('far') && !d('behind'), 'players out of range, or behind a wall, are not pulled');
   ok(!log.some((l) => l[0] === 'dmg'), 'the vortex deals no damage'); }
 console.log(`${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

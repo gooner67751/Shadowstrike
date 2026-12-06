@@ -53,17 +53,17 @@ ok(!WEAPON_LIST.some((w) => w.id === 'lmg') && DEFAULT_LOADOUT.utility1 === 'kni
   const mkC = () => ({ msgs: [], send(t) { this.msgs.push(JSON.parse(t)); } }), ca = mkC(), cb = mkC();
   const A = room.join(ca, { name: 'A', loadout: { utility1: 'vortex_grenade', utility2: 'frag_grenade' } }), Bp = room.join(cb, { name: 'B', loadout: {} });
   const tick = (n) => { for (let i = 0; i < n; i++) room.tick(1 / 30); }; tick(20);
-  ok(room.pickups.items.filter((i) => i.type === 'grenade').length === 4 && PICKUPS.grenade.count === 4, 'four grenade pickups are scattered around the map');
+  ok(room.pickups.items.filter((i) => i.type === 'grenade').length === 8 && PICKUPS.grenade.count === 8, 'eight grenade pickups are scattered around the map');
   const g = room.pickups.items.find((i) => i.type === 'grenade');
   A.pos = [g.x, g.y + 0.05, g.z]; tick(3); ok(!ca.msgs.some((m) => m.t === 'pk' && m.type === 'grenade') && room.pickups.items.some((i) => i.id === g.id), 'with both grenades still in hand it is left alone');
   A.slots[4].mag = 0; tick(3); ok(A.slots[4].mag === 1 && ca.msgs.some((m) => m.t === 'pk' && m.type === 'grenade' && m.slot === 4), 'a thrown grenade is given back');
   ok(!room.pickups.items.some((i) => i.id === g.id), 'the pickup is used up (and comes back later)');
   // vortex: the server tells a player in range to reel in
   const sp = arena.spawns[0]; Bp.pos = [sp.x, sp.y, sp.z]; A.pos = [sp.x + 30, sp.y, sp.z]; room.grenades.projs.push({ id: 900, kind: 'vortex', ownerId: A.id, age: 0, resting: true, pos: [sp.x + 0.5, sp.y + 0.12, sp.z + 1.5], vel: [0, 0, 0] }); tick(70);
-  const pm = cb.msgs.find((m) => m.t === 'pull'); ok(pm && pm.max === 5 && pm.g.length === 3 && pm.speed > 0, 'a player 2 m away gets a pull message'); }
-// ---- the player really moves: within 5 m you arrive on the grenade, from farther you travel 5 m
+  const pm = cb.msgs.find((m) => m.t === 'pull'); ok(pm && pm.max === 10 && pm.g.length === 3 && pm.speed > 0, 'a player 2 m away gets a pull message'); }
+// ---- the player really moves: within 5 m you arrive on the grenade, from farther you travel 10 m
 { const { PlayerController } = await import('../public/js/player/PlayerController.js');
-  const go = (gz) => { const p = new PlayerController(new CollisionWorld()); p.pos = [0, 0, 0]; p.startPull([0, 0.9, gz], 5, 30); for (let i = 0; i < 120 && p.grapple; i++) p.update(1 / 60, { forward: 0, strafe: 0, jump: false, yaw: 0 }); return -p.pos[2]; };
+  const go = (gz) => { const p = new PlayerController(new CollisionWorld()); p.pos = [0, 0, 0]; p.startPull([0, 0.9, gz], 10, 32); for (let i = 0; i < 120 && p.grapple; i++) p.update(1 / 60, { forward: 0, strafe: 0, jump: false, yaw: 0 }); return -p.pos[2]; };
   ok(Math.abs(go(-3) - 3) < 0.3, `3 m away: pulled right onto the grenade (${go(-3).toFixed(2)} m travelled)`);
-  ok(Math.abs(go(-12) - 5) < 0.3, `12 m away: pulled 5 m closer (${go(-12).toFixed(2)} m travelled)`); }
+  ok(Math.abs(go(-12) - 10) < 0.3, `12 m away: pulled 10 m closer (${go(-12).toFixed(2)} m travelled)`); }
 console.log(`${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

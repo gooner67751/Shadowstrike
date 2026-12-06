@@ -6,7 +6,7 @@
 export const GRENADES = {
   frag:       { name: 'Frag Grenade',       fuse: 2.4, radius: 9,   rays: 1200, perRay: 3, maxDamage: 320, selfMult: 0.5, color: 0x5a7d3a },
   shockwave:  { name: 'Shockwave Grenade',  fuse: 1.6, radius: 8,   knock: 14, up: 6.5, color: 0x4cc9f0 },
-  vortex:     { name: 'Vortex Grenade',     fuse: 1.8, radius: 12,  pull: 5, speed: 30, color: 0x9b5de5 },
+  vortex:     { name: 'Vortex Grenade',     fuse: 1.8, radius: 18,  pull: 10, speed: 32, color: 0x9b5de5 },
   smoke:      { name: 'Smoke Grenade',      fuse: 1.2, radius: 4.5, duration: 9, color: 0x9aa3b2 },
   flash:      { name: 'Flash Grenade',      fuse: 1.3, radius: 30,  maxBlind: 3.5, color: 0xf2f2f2 },
   incendiary: { name: 'Incendiary Grenade', fuse: 3.0, radius: 3.2, duration: 6, dps: 14, tick: 0.5, onImpact: true, color: 0xff7a1a },
