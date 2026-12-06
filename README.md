@@ -41,7 +41,7 @@ Open the page, click PLAY, walk around the lobby. Portals start Deathmatch, Gun 
 Chosen at the loadout station (new profiles start with Grappling Hook + Frag Grenade). Press 3 / 4 in a match.
 | Slot | Utility | What it does |
 |---|---|---|
-| 3 | Grappling Hook | Fire at anything up to 20 m away (walls, floor, players, thrown grenades) and be pulled to that point; 2.3 s cooldown |
+| 3 | Grappling Hook | Fire at anything up to 45 m away (walls, floor, players, thrown grenades) and be pulled to that point; 2.3 s cooldown |
 | 3 | Med Kit | Restores 60 HP over 4 s; one per life; can't be used at full health |
 | 3 | Knife | 55 damage, about 2.4 m reach, blocked by walls |
 | 3 | Shockwave Grenade | Pulse that knocks players back (including you) |
