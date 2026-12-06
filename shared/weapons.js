@@ -251,8 +251,8 @@ def({
 });
 
 def({
-  id: 'ricochet', name: 'Ricochet', cls: 'Bouncing Pistol', slot: SLOT.SECONDARY, bounce: { speed: 25, bounces: 4, life: 6 },
-  desc: 'Fully automatic, 700 RPM. Fires slow glowing bullets (25 m/s) that bounce off walls and the floor. Each one vanishes after 4 bounces (or 6 s). They can hit you too once they have bounced.',
+  id: 'ricochet', name: 'Ricochet', cls: 'Bouncing Pistol', slot: SLOT.SECONDARY, bounce: { speed: 10, bounces: 4, life: 12 },
+  desc: 'Fully automatic, 700 RPM. Fires very slow glowing bullets (10 m/s) that bounce off walls and the floor. Each one vanishes after 4 bounces (or 12 s). They can hit you too once they have bounced.',
   fire: { mode: 'auto', rpm: 700 },
   damage: 24, headMult: 1.5,
   range: { falloffStart: 400, falloffEnd: 500, minMult: 1, max: 500 },

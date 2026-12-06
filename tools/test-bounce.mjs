@@ -13,24 +13,24 @@ ok(validForSlot('secondary', 'ricochet') && validForSlot('primary', 'grappling_h
 ok(!WEAPON_LIST.some((w) => w.id === 'lmg') && DEFAULT_LOADOUT.utility1 === 'knife', 'no LMG; the default utility is the knife');
 { const w = new CollisionWorld(); w.addBox([-5, 0, -9], [5, 6, -8], 'wall'); const { sys } = mk([], w);
   sys.shoot('a', [0, 1.5, 0], [0, 0, -1], B); run(sys, 0.1);
-  const b = sys.bullets[0]; ok(b && b.vel[2] < -20, 'the bullet flies at ~25 m/s');
-  run(sys, 0.5); ok(sys.bullets.length === 1 && sys.bullets[0].vel[2] > 20 && sys.bullets[0].bounces >= 1, 'it bounces straight back off a wall'); }
+  const b = sys.bullets[0]; ok(b && b.vel[2] < -8, 'the bullet flies at ~10 m/s');
+  run(sys, 1.5); ok(sys.bullets.length === 1 && sys.bullets[0].vel[2] > 8 && sys.bullets[0].bounces >= 1, 'it bounces straight back off a wall'); }
 // 4 bounces then gone: two parallel walls
 { const w = new CollisionWorld(); w.addBox([-5, 0, -9], [5, 6, -8], 'wall'); w.addBox([-5, 0, 8], [5, 6, 9], 'wall'); const { sys } = mk([], w);
   sys.shoot('a', [0, 1.5, 0], [0, 0, -1], B);
-  let max = 0; for (let t = 0; t < 6.5; t += 1 / 60) { sys.update(1 / 60); if (sys.bullets[0]) max = Math.max(max, sys.bullets[0].bounces); }
+  let max = 0; for (let t = 0; t < 14; t += 1 / 60) { sys.update(1 / 60); if (sys.bullets[0]) max = Math.max(max, sys.bullets[0].bounces); }
   ok(max === 4, `it bounces 4 times (${max})`); ok(sys.bullets.length === 0, 'and then despawns'); }
 // life limit in open space
-{ const { sys } = mk(); sys.shoot('a', [0, 1.5, 0], [0, 0.02, -1], B); run(sys, 5); ok(sys.bullets.length <= 1, 'sanity'); run(sys, 2); ok(sys.bullets.length === 0, 'despawns after its time or by leaving the map'); }
+{ const { sys } = mk(); sys.shoot('a', [0, 1.5, 0], [0, 0.02, -1], B); run(sys, 10); ok(sys.bullets.length <= 1, 'sanity'); run(sys, 4); ok(sys.bullets.length === 0, 'despawns after its time or by leaving the map'); }
 // floor bounce
 { const { sys } = mk(); sys.shoot('a', [0, 1.5, 0], [0, -0.5, -1], B); run(sys, 0.5); ok(sys.bullets[0] && sys.bullets[0].vel[1] > 0 && sys.bullets[0].pos[1] >= 0, 'it bounces off the floor'); }
 // players: damage, headshot, owner immunity until a bounce
-{ const t = T('t', 0, -10), { sys, log } = mk([t]); sys.shoot('a', [0, 1.0, 0], [0, 0, -1], B); run(sys, 0.5);
+{ const t = T('t', 0, -10), { sys, log } = mk([t]); sys.shoot('a', [0, 1.0, 0], [0, 0, -1], B); run(sys, 1.5);
   ok(log.length === 1 && log[0][0] === 't' && log[0][1] === 24 && log[0][3] === 'bounce' && sys.bullets.length === 0, 'a body hit does 24 and removes the bullet'); }
-{ const t = T('t', 0, -10), { sys, log } = mk([t]); sys.shoot('a', [0, 1.6, 0], [0, 0, -1], B); run(sys, 0.5); ok(log[0] && log[0][1] === 36, `a headshot does x1.5 (${log[0]?.[1]})`); }
+{ const t = T('t', 0, -10), { sys, log } = mk([t]); sys.shoot('a', [0, 1.6, 0], [0, 0, -1], B); run(sys, 1.5); ok(log[0] && log[0][1] === 36, `a headshot does x1.5 (${log[0]?.[1]})`); }
 { const me = T('a', 0, -3), w = new CollisionWorld(); w.addBox([-5, 0, -9], [5, 6, -8], 'wall'); const { sys, log } = mk([me], w);
   sys.shoot('a', [0, 1.0, 0], [0, 0, -1], B); run(sys, 0.15); ok(log.length === 0, 'it cannot hit its owner before bouncing');
-  run(sys, 1); ok(log.some((l) => l[0] === 'a'), 'after bouncing it can hit the owner'); }
+  run(sys, 3); ok(log.some((l) => l[0] === 'a'), 'after bouncing it can hit the owner'); }
 { const wall = new CollisionWorld(); wall.addBox([-5, 0, -6], [5, 6, -5], 'wall'); const t = T('t', 0, -10), { sys, log } = mk([t], wall);
   sys.shoot('a', [0, 1.0, 0], [0, 0, -1], B); run(sys, 0.5); ok(log.length === 0, 'walls protect players behind them'); }
 { const { sys } = mk(); sys.shoot('a', [0, 1.5, 0], [0, 0, -1], B); const l = sys.list(); ok(l.length === 1 && l[0].k === 'bullet' && l[0].vz < 0, 'snapshot list carries the bullet and its velocity'); sys.clear(); ok(sys.bullets.length === 0, 'clear removes bullets'); }

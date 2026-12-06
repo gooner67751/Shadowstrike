@@ -39,7 +39,7 @@ Open the page, click PLAY, walk around the lobby. Portals start Deathmatch, Gun 
 
 ## Grappling Hook and Ricochet
 - **Grappling Hook** is a *primary* choice (it replaced the LMG). Fire at anything up to 60 m away (walls, floor, players, thrown grenades) and be pulled to that point; 2.3 s cooldown. It does no damage, so a player who picks it has no gun in slot 1.
-- **Ricochet** is a *secondary* gun: fully automatic (700 RPM) slow glowing bullets (25 m/s, 24 damage, x1.5 head) that bounce off walls and the floor. A bullet disappears after 4 bounces or 6 s. Your own bullet can hit you once it has bounced. Simulated by the server online (same code offline in `shared/projectiles.js`).
+- **Ricochet** is a *secondary* gun: fully automatic (700 RPM) very slow glowing bullets (10 m/s, 24 damage, x1.5 head) that bounce off walls and the floor. A bullet disappears after 4 bounces or 12 s. Your own bullet can hit you once it has bounced. Simulated by the server online (same code offline in `shared/projectiles.js`).
 
 ## Utilities
 Chosen at the loadout station (new profiles start with Knife + Frag Grenade). Press 3 / 4 in a match.
