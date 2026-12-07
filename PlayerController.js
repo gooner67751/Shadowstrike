@@ -203,7 +203,10 @@ PlayerController.prototype.addImpulse = function (v) {
 
 /** Hook onto `point` (offset a little away from the surface via `normal`): reel in at g.speed until you arrive. */
 PlayerController.prototype.startGrapple = function (point, normal, g) {
-  this.grapple = { target: [point[0] + normal[0] * 0.9, point[1] + normal[1] * 0.9 + 0.5, point[2] + normal[2] * 0.9], anchor: point, speed: g.speed, left: g.maxTime, age: 0 };
+  const target = [point[0] + normal[0] * 0.9, point[1] + normal[1] * 0.9 + 0.5, point[2] + normal[2] * 0.9];
+  const dist = Math.hypot(target[0] - this.pos[0], target[1] - (this.pos[1] + this.height * 0.6), target[2] - this.pos[2]);
+  // never hang there longer than the trip should take (plus a little slack), however long maxTime is
+  this.grapple = { target, anchor: point, speed: g.speed, left: Math.min(g.maxTime, dist / g.speed * 1.5 + 0.5), age: 0, stall: 0, lastD: Infinity };
 };
 /** Vortex grenade: reel toward `g` (world point). Within `max` metres you arrive on it, farther away you only travel `max`. */
 PlayerController.prototype.startPull = function (g, max, speed) {
@@ -215,7 +218,7 @@ PlayerController.prototype.cancelGrapple = function () { this.grapple = null; };
 /** One step of the pull. Returns true while still pulling. Jump lets go (and keeps your speed). */
 PlayerController.prototype._pull = function (dt, cmd) {
   const g = this.grapple;
-  g.age += dt; g.left -= dt;
+  g.age += dt; g.left -= dt; if (g.stall === undefined) { g.stall = 0; g.lastD = Infinity; }
   const cx = this.pos[0], cy = this.pos[1] + this.height * 0.6, cz = this.pos[2];
   const dx = g.target[0] - cx, dy = g.target[1] - cy, dz = g.target[2] - cz, d = Math.hypot(dx, dy, dz);
   const arrive = g.exact ? 0.25 : 1.3;
@@ -223,6 +226,10 @@ PlayerController.prototype._pull = function (dt, cmd) {
     const keep = d < arrive ? (g.exact ? 0.1 : 0.35) : 0.8; this.vel[0] *= keep; this.vel[1] *= keep; this.vel[2] *= keep;
     this.grapple = null; return false;
   }
+  // Stuck? (sliding along a ramp or an edge without "hitting" it, so no bump is reported): no real progress for 0.25 s = let go
+  if (g.lastD - d < g.speed * dt * 0.2) g.stall += dt; else g.stall = Math.max(0, g.stall - dt);
+  g.lastD = d;
+  if (g.stall > 0.25 && g.age > 0.3) { this.vel[0] *= 0.3; this.vel[1] *= 0.3; this.vel[2] *= 0.3; this.grapple = null; return false; }
   const s = Math.min(g.speed, d / dt);
   this.vel[0] = dx / d * s; this.vel[1] = dy / d * s; this.vel[2] = dz / d * s;
   this.onGround = false;

@@ -11,7 +11,9 @@ npm test         # every automated test (no network needed)
 Open the page, click PLAY, walk around the lobby. Portals start Deathmatch, Gun Game or Sandbox. Other computers on your network join with `http://<your-ip>:3000`.
 
 ## Game modes
-- **Deathmatch (online):** needs 2 players in the room (until then a "WAITING FOR PLAYERS" screen). Last player alive wins the round; first to 3 round wins ends the match and everyone returns to the lobby. Joining mid-round = spectate until the next round.
+- **Rooms:** a match needs 3 players. When the 3rd joins, a 15 s "STARTING IN" window opens so more can join (6 players max; the 6th starts it at once; a 7th is turned away). If only one player is left in a running match it ends and they win.
+- **Spectating (online Deathmatch):** when you die you watch the player who killed you; if they die, you follow whoever killed them, and so on. (If nobody killed them, e.g. a fall, you watch someone who is alive.)
+- **Deathmatch (online):** needs 3 players in the room (until then a "WAITING FOR PLAYERS" screen). Last player alive wins the round; first to 3 round wins ends the match and everyone returns to the lobby. Joining mid-round = spectate until the next round.
 - **Gun Game (online):** ladder of 10 weapons (the Ricochet replaced the LMG). A kill promotes you; a death drops you one level and respawns you after 3 s; a kill with the last weapon wins the round. Like Deathmatch, the first to 3 round wins ends the match.
 - **Sandbox (offline):** infinite ammo, free weapon swaps (P / O), live damage stats (Y resets, G toggles moving dummies).
 - If the server can't be reached, Deathmatch and Gun Game fall back to **offline practice against stationary stand-in targets** (clearly labelled on screen). They do not move or shoot.
@@ -41,6 +43,11 @@ Open the page, click PLAY, walk around the lobby. Portals start Deathmatch, Gun 
 - **Grappling Hook** is a *primary* choice (it replaced the LMG). Fire at anything up to 60 m away (walls, floor, players, thrown grenades) and be pulled to that point; 2.3 s cooldown. It does no damage, so a player who picks it has no gun in slot 1.
 - **Ricochet** is a *secondary* gun: fully automatic (700 RPM) very slow glowing bullets (10 m/s, 24 damage, x1.5 head) that bounce off walls and the floor. A bullet disappears after 4 bounces or 12 s. Your own bullet can hit you once it has bounced. Simulated by the server online (same code offline in `shared/projectiles.js`).
 
+## Hitboxes
+- Players have three boxes that follow the model: legs, torso with arms, and the head's bounding cube (head shots count extra). Crouching squashes them like the model.
+- Ramps are exact wedges for shots, grappling hooks and grenades: the sloped top, two triangular sides and the tall back face. The invisible blockers around a ramp only stop *walking*, never bullets.
+- No single hit can do more than 400 damage, and a broken (NaN/infinite) damage number is ignored.
+
 ## Utilities
 Chosen at the loadout station (new profiles start with Knife + Frag Grenade). Press 3 / 4 in a match.
 | Slot | Utility | What it does |
@@ -49,7 +56,7 @@ Chosen at the loadout station (new profiles start with Knife + Frag Grenade). Pr
 | 3 | Knife | 55 damage, about 2.4 m reach, blocked by walls |
 | 3 | Shockwave Grenade | Pulse that knocks players back (including you) |
 | 3 | Vortex Grenade | A reversed shockwave: after 1.8 s it reels in every player within 18 m (line of sight needed, you included). Within 10 m you are pulled right onto it; farther away you are pulled 10 m closer, so you end up farther from it the farther away you were |
-| 4 | Frag Grenade | Fuse 2.4 s, then 1200 rays burst out in all directions (9 m). Every ray that hits you adds 3 damage (max 320, half to yourself), so close = huge damage, far = little, and walls block rays |
+| 4 | Frag Grenade | Fuse 2.4 s, then 1200 rays burst out in all directions (9 m). Every ray that hits you adds 4.5 damage (max 320, half to yourself), so close = huge damage, far = little, and walls block rays |
 | 4 | Smoke Grenade | Cloud for 9 s |
 | 4 | Flash Grenade | Blinds anyone facing it, up to 3.5 s (including you) |
 | 4 | Incendiary Grenade | Bursts into flames on impact: 14 damage per second for 6 s in a 3.2 m circle |

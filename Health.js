@@ -11,6 +11,8 @@ export class Health {
 
   /** @returns {{killed:boolean, hp:number, max:number, dealt:number}} */
   takeDamage(amount, now = 0) {
+    if (!Number.isFinite(amount)) return { killed: false, hp: this.hp, max: this.max, dealt: 0 };
+    amount = Math.min(amount, 400);
     if (!this.alive || amount <= 0) return { killed: false, hp: this.hp, max: this.max, dealt: 0 };
     const dealt = Math.min(this.hp, amount);
     this.hp -= dealt;

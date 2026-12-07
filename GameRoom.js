@@ -16,7 +16,10 @@ import { Pickups, findPickupSpots, evadeChance, PICKUPS, MAX_HP } from '../share
 const lerp = (a, b, t) => a + (b - a) * t;
 const num = (v, lo, hi) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : null);
 export const MAX_SPEED = 9.5;        // m/s: a little above sprint speed, absorbs jitter and jumps
-export const ROOM_MIN_PLAYERS = 2;   // a match needs two players
+export const ROOM_MIN_PLAYERS = 3;   // a match needs three players
+export const ROOM_MAX_PLAYERS = 6;   // and holds six
+export const JOIN_WINDOW = 15;       // seconds to wait for more players once the minimum is reached
+const MAX_HIT = 400;                  // the biggest single hit the game can produce is a point-blank frag (320)
 export const GG_RESPAWN = 3;         // seconds before a Gun Game player comes back
 export const EYE = { stand: 1.65, crouch: 1.0 };
 
@@ -45,6 +48,8 @@ class ServerPlayer {
   get position() { return { x: this.pos[0], y: this.pos[1], z: this.pos[2] }; }
   getHitboxes() { return playerHitboxes(this.pos[0], this.pos[1], this.pos[2], this.crouch); }
   takeDamage(amount) {
+    if (!Number.isFinite(amount)) return { killed: false, dealt: 0, hp: this.hp };   // a broken number never becomes damage
+    amount = Math.min(amount, MAX_HIT);                                              // no single hit can be bigger than the strongest real one
     if (!this.alive || amount <= 0) return { killed: false, dealt: 0, hp: this.hp };
     const dealt = Math.min(this.hp, amount);
     this.hp -= dealt;
@@ -60,7 +65,7 @@ export class GameRoom {
   /** @param {{world:object, spawns:{x,y,z,yaw}[], mode?:'deathmatch'|'gungame', rng?:()=>number, dm?:object}} o */
   constructor({ world, spawns, half = 37, mode = 'deathmatch', rng = Math.random, dm = {}, store = null }) {
     this.store = store;           // ProfileStore (server-side saved profiles) or null
-    this.mode = mode; this.gg = mode === 'gungame'; this.cfg = { minPlayers: ROOM_MIN_PLAYERS, ...dm };
+    this.mode = mode; this.gg = mode === 'gungame'; this.cfg = { minPlayers: ROOM_MIN_PLAYERS, maxPlayers: ROOM_MAX_PLAYERS, joinWindow: 0, ...dm };
     this.world = world; this.spawns = spawns; this.rng = rng;
     this.dm = this._newRules();      // the shared rules object (Deathmatch or GunGame)
     this.pickups = new Pickups({ spots: findPickupSpots(this.world, this.spawns, { edge: half - 3 }), rng: this.rng });
@@ -85,6 +90,7 @@ export class GameRoom {
   _broadcast(obj, except = null) { for (const p of this.players.values()) if (p !== except) p.send(obj); }
 
   join(conn, info = {}) {
+    if (this.players.size >= this.cfg.maxPlayers) { try { conn.send(JSON.stringify({ t: 'full', max: this.cfg.maxPlayers })); conn.close?.(1000); } catch {} return null; }
     const id = 'p' + this.nextId++;
     const key = this.store ? this.store.keyOf(info.token) : null;
     const saved = key ? this.store.ensure(key, { username: info.name, loadout: info.loadout })?.profile : null;
@@ -114,7 +120,7 @@ export class GameRoom {
     this.dm.removeParticipant(id);
     this._broadcast({ t: 'left', id });
     // Everybody else left: the last player standing wins by forfeit, so the match ends now (rated) and they go to the lobby.
-    if (this.leavers.length && this.players.size > 0 && this.players.size < this.cfg.minPlayers) { this._endByForfeit(); return; }
+    if (this.leavers.length && this.players.size > 0 && this.players.size < 2) { this._endByForfeit(); return; }   // only one player left
     if (this.players.size === 0) this.leavers = [];
     this._flush();
   }

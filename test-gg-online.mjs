@@ -4,7 +4,7 @@ import { GG_LADDER } from '../shared/modes/GunGame.js';
 let pass = 0, fail = 0;
 const ok = (c, m) => { if (c) pass++; else { fail++; console.log('FAIL ' + m); } };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const g = await startGame(0, { profileFile: null, dm: { countdown: 0.2, endDelay: 0.5, winsToWin: 2 } });   // 2 wins keeps the test short
+const g = await startGame(0, { profileFile: null, dm: { joinWindow: 0, countdown: 0.2, endDelay: 0.5, winsToWin: 2 } });   // 2 wins keeps the test short
 const room = g.rooms.gungame;
 const mk = async (name) => {
   const c = { name, msgs: [], ws: new WebSocket(`ws://127.0.0.1:${g.port}/ws`), closed: false };

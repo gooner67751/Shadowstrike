@@ -27,6 +27,7 @@ import { RemotePlayers } from './net/RemotePlayers.js';
 import { PickupVisuals } from './world/PickupVisuals.js';
 import { GrenadeFx } from './combat/GrenadeFx.js';
 import { grappleHit } from '../../shared/combat.js';
+import { Spectator } from './net/Spectate.js';
 import { GrenadeSystem } from '../../shared/projectiles.js';
 import { MAX_HP } from '../../shared/pickups.js';
 
@@ -142,6 +143,21 @@ try {
 
   // ---------------------------------------------------------------- player state
   let dead = false, deathAt = 0, deathT = 0;
+  const spec = new Spectator(), specTmp = new THREE.Vector3();
+  const othersKnown = () => [...remote.map.keys()], othersAlive = () => [...remote.map.values()].filter((r) => r.d.alive).map((r) => r.id);
+  let specShown = null;
+  /** Online deathmatch: a dead player follows their killer (then the killer's killer...) in a chase view. */
+  function spectateCam() {
+    if (!dead || !net || netMode !== 'deathmatch') { specShown = null; return; }
+    spec.ensure(net.id, othersKnown(), othersAlive());
+    const r = spec.target && remote.map.get(spec.target); if (!r) return;
+    const g = r.d.group.position, yaw = r.tyaw ?? 0, back = [Math.sin(yaw), Math.cos(yaw)];
+    const head = [g.x, g.y + (r.d.crouch ? 1.2 : 1.6), g.z];
+    let dist = 3.4; const hit = arena.world.raycast(head, [back[0], 0.25, back[1]], dist); if (hit && hit.dist < dist) dist = Math.max(0.6, hit.dist - 0.3);
+    gfx.camera.position.set(head[0] + back[0] * dist, head[1] + 0.25 * dist, head[2] + back[1] * dist);
+    gfx.camera.lookAt(head[0], head[1] - 0.1, head[2]);
+    if (specShown !== spec.target) { specShown = spec.target; hud.setDead(true, 0, `Spectating ${r.d.nameText || 'a player'}`); }
+  }
   const view = { pitch: 0, yaw: 0, roll: 0, y: 0 };   // extra camera offsets (recoil is added on top)
   let flinchRoll = 0, flinchPitch = 0;
 
@@ -428,8 +444,9 @@ try {
       $('mode-label').textContent = `${MODES[which].name}  -  ONLINE`;
       wireNet(n);
       remote.sync(w.state.phase === 'waiting' ? [] : w.players, n.id); pickupVis.sync(w.pickups || []);
-    }).catch(() => {
+    }).catch((e) => {
       if (gen !== netGen || mode !== 'match') return;
+      if (e && e.message === 'full') { enterLobby(); hud.toast('THAT MATCH IS FULL (6 PLAYERS MAX)', 3000); return; }
       dmFrozen = false; offline('server unreachable');
     });
   }
@@ -438,10 +455,10 @@ try {
     const t = () => last;
     n.on('spawn', (m) => {
       player.spawn(m.x, m.y, m.z, m.yaw);
-      dead = false; deathT = 0; healLeft = 0; health.reset(); hud.setDead(false);
+      dead = false; deathT = 0; healLeft = 0; health.reset(); hud.setDead(false); spec.reset();
       weapons.setLoadout(m.loadout, t()); weapons.recoil.reset();
     });
-    n.on('spectate', () => { dead = true; deathAt = t(); deathT = 0; hud.setDead(true, 0, 'Joined mid-round - spectating until the next round'); });
+    n.on('spectate', () => { dead = true; deathAt = t(); deathT = 0; spec.start(null, n.id, othersKnown(), othersAlive()); hud.setDead(true, 0, 'Joined mid-round - spectating until the next round'); });
     n.on('hp', (m) => {
       if (m.hp < health.hp) { hud.damageFlash(clamp(0.35 + (health.hp - m.hp) / 60, 0.35, 1)); flinchRoll = (Math.random() - 0.5) * 0.12; flinchPitch = 0.03; sfx.hurt(); }
       if (m.ev) hud.toast('ARMOR BLOCKED', 700);
@@ -469,7 +486,11 @@ try {
     n.on('weapon', (m) => { weapons.setWeapon(1, m.id, t()); weapons.setWeapon(2, null, t()); if (weapons.slot !== 1) weapons.switchTo(1, t()); weapons.refillAll(); });
     n.on('ev', (m) => {
       const e = m.e;
-      if (e.type === 'elimination') dmHud.feed(e, n.id);
+      if (e.type === 'elimination') {
+        dmHud.feed(e, n.id);
+        if (e.victimId === n.id) spec.start(e.killerId, n.id, othersKnown(), othersAlive());   // I died: watch my killer
+        else if (dead) spec.onElimination(e, n.id, othersKnown(), othersAlive());              // my killer (or whoever I'm watching) died: watch their killer
+      }
       else if (e.type === 'roundStart' || e.type === 'start') sfx.respawn();
       else if (e.type === 'seriesEnd') seriesWinner = e.winnerName;
       else if (e.type === 'seriesOver') { netNotice = `MATCH OVER - ${seriesWinner ?? 'SOMEONE'} REACHED 3 WINS` + (ratingNote ? '  |  ' + ratingNote : ''); ratingNote = ''; enterLobby(); netNoticeUntil = last + 5; }
@@ -682,7 +703,7 @@ try {
       });
 
       // ---- combat (aim = camera as it is right now, including recoil) ----
-      player.applyToCamera(gfx.camera, cameraOffsets());
+      player.applyToCamera(gfx.camera, cameraOffsets()); spectateCam();
       gfx.camera.updateMatrixWorld(true);
       gfx.camera.getWorldDirection(aimDir);
       const aim = { origin: [gfx.camera.position.x, gfx.camera.position.y, gfx.camera.position.z], dir: [aimDir.x, aimDir.y, aimDir.z] };
@@ -709,7 +730,7 @@ try {
           netReload = false;
         }
       }
-      player.applyToCamera(gfx.camera, cameraOffsets());   // include the kick from this frame's shots
+      player.applyToCamera(gfx.camera, cameraOffsets()); spectateCam();   // include the kick from this frame's shots
     } else {
       input.consumeMouse(); input.consumeWheel();
       player.applyToCamera(gfx.camera, { pitch: weapons.recoil.pitch, yaw: weapons.recoil.yaw, roll: view.roll, y: view.y });

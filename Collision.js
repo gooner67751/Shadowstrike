@@ -206,6 +206,7 @@ export class CollisionWorld {
   raycast(origin, dir, maxDist = Infinity) {
     let best = null;
     for (const b of this.boxes) {
+      if (b.tag === 'ramp-skirt') continue;       // movement-only blockers around ramps: bullets must hit the real wedge below, not these
       let tmin = 0, tmax = maxDist;
       let nAxis = -1, nSign = 0;
       let miss = false;
@@ -233,6 +234,25 @@ export class CollisionWorld {
           normal,
           box: b,
         };
+      }
+    }
+    // Ramps are exact wedges: the sloped top, the two triangular sides and the tall back face. Nothing else is solid to a ray.
+    for (const r of this.ramps) {
+      const ax = r.axis, cx = ax === 0 ? 2 : 0, k = r.rise / r.len;
+      const surf = (a) => r.y0 + k * r.sign * (a - r.low);                 // slope height above a
+      const faces = [
+        { plane: ax, at: r.sign > 0 ? r.aMax : r.aMin, n: r.sign },          // tall back face
+        { plane: cx, at: r.cMin, n: -1 }, { plane: cx, at: r.cMax, n: 1 },   // sides
+      ];
+      for (const f of faces) {
+        if (Math.abs(dir[f.plane]) < 1e-9) continue;
+        const s = (f.at - origin[f.plane]) / dir[f.plane];
+        if (s < 0 || s > maxDist || (best && s >= best.dist)) continue;
+        if (dir[f.plane] * f.n > 0) continue;                                 // only from outside
+        const a = origin[ax] + dir[ax] * s, c = origin[cx] + dir[cx] * s, y = origin[1] + dir[1] * s;
+        if (a < r.aMin - 1e-6 || a > r.aMax + 1e-6 || c < r.cMin - 1e-6 || c > r.cMax + 1e-6 || y < r.y0 - 1e-6 || y > surf(Math.max(r.aMin, Math.min(r.aMax, a))) + 1e-6) continue;
+        const normal = [0, 0, 0]; normal[f.plane] = f.n;
+        best = { dist: s, point: [origin[0] + dir[0] * s, y, origin[2] + dir[2] * s], normal, box: null };
       }
     }
     // Ramps: the sloped top surface (double-sided so shots can't slip in from underneath).

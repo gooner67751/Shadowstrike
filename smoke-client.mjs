@@ -246,7 +246,7 @@ A.enterMatch('deathmatch'); ok(!document.body.classList.contains('in-sandbox') &
 // ---------------------------------------------------------------- Online Deathmatch (M7): the real client against the real server
 {
   const { startGame } = await import('../server/index.js');
-  const srv = await startGame(0, { profileFile: null, dm: { countdown: 0.4, roundTime: 60, endDelay: 1, minPlayers: 2 } });
+  const srv = await startGame(0, { profileFile: null, dm: { joinWindow: 0, countdown: 0.4, roundTime: 60, endDelay: 1, minPlayers: 2 } });
   globalThis.location = { protocol: 'http:', host: `127.0.0.1:${srv.port}` };
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const until = async (fn, ms = 4000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (fn()) return true; run(0.05); await sleep(20); } return false; };

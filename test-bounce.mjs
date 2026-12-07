@@ -66,4 +66,18 @@ ok(!WEAPON_LIST.some((w) => w.id === 'lmg') && DEFAULT_LOADOUT.utility1 === 'kni
   const go = (gz) => { const p = new PlayerController(new CollisionWorld()); p.pos = [0, 0, 0]; p.startPull([0, 0.9, gz], 10, 32); for (let i = 0; i < 120 && p.grapple; i++) p.update(1 / 60, { forward: 0, strafe: 0, jump: false, yaw: 0 }); return -p.pos[2]; };
   ok(Math.abs(go(-3) - 3) < 0.3, `3 m away: pulled right onto the grenade (${go(-3).toFixed(2)} m travelled)`);
   ok(Math.abs(go(-12) - 10) < 0.3, `12 m away: pulled 10 m closer (${go(-12).toFixed(2)} m travelled)`); }
+// ---- accurate hitboxes: rays hit the real ramp wedge, not invisible skirts; player boxes follow the model
+{ const w = new CollisionWorld(); w.addRamp(0, 0, '+z', 6, 4, 0, 6);          // 45 degree ramp: low end z=0, high end z=6 (6 m tall), x from -2 to 2
+  const up = (o, d) => w.raycast(o, d, 100);
+  let h = up([0, 3, 12], [0, 0, -1]); ok(h && Math.abs(h.dist - 6) < 1e-6 && h.normal[2] === 1, `the tall back face is hit exactly at the face (${h?.dist})`);
+  h = up([2.3, 1, -3], [0, 0, 1]); ok(!h, 'a shot passing 0.3 m beside the ramp misses (no invisible skirt)');
+  h = up([4, 1, 3], [-1, 0, 0]); ok(h && Math.abs(h.dist - 2) < 1e-6 && h.normal[0] === 1, 'a shot into the side face below the slope hits the side at x = 2');
+  h = up([4, 5, 3], [-1, 0, 0]); ok(!h, 'a shot above the slope passes over it');
+  h = up([0, 5, 0], [0, -1, 0]); ok(h && Math.abs(h.point[1]) < 1e-6 || h && h.point[1] <= 0.01, 'straight down onto the low end lands on the floor level');
+  h = up([0, 10, 3], [0, -1, 0]); ok(h && Math.abs(h.point[1] - 3) < 1e-6 && h.normal[1] > 0.6 && h.normal[2] < 0, `the slope top is hit at its true height (${h?.point[1]})`);
+  h = up([0, 1, 12], [0, 0, -1]); ok(h && Math.abs(h.dist - 6) < 1e-6, 'low shots hit the back face too'); }
+{ const { playerHitboxes } = await import('../shared/combat.js'); const st = playerHitboxes(0, 0, 0, false), cr = playerHitboxes(0, 0, 0, true);
+  ok(st.length === 3 && st.filter((b) => b.zone === 'head').length === 1, 'legs, torso and head boxes');
+  ok(Math.max(...st.map((b) => b.max[2])) <= 0.15 + 1e-9, 'the body is only as deep as the model (0.3 m), not 0.44 m');
+  ok(Math.abs(Math.max(...cr.map((b) => b.max[1])) - 1.15) < 1e-9, 'crouched height matches the squashed model'); }
 console.log(`${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

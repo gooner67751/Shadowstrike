@@ -17,6 +17,7 @@ export class Net {
       this.ws.onclose = () => { const was = this.open; this.open = false; if (!settled) fail('closed'); else if (was) this.handlers.close?.(); };
       this.ws.onmessage = (e) => {
         let m; try { m = JSON.parse(e.data); } catch { return; }
+        if (m.t === 'full' && !settled) { fail('full'); return; }
         if (m.t === 'welcome' && !settled) { settled = true; clearTimeout(timer); this.id = m.id; resolve(m); return; }
         this.handlers[m.t]?.(m);
       };

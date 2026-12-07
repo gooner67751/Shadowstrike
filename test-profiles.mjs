@@ -27,7 +27,7 @@ const T1 = 'a'.repeat(32), T2 = 'b'.repeat(32);
 ok(cleanUsername('   ') === '', 'blank name -> empty (caller picks a default)');
 
 // ---- HTTP API + WebSocket stats
-let g = await startGame(0, { profileFile: file, dm: { countdown: 0.2, roundTime: 30, endDelay: 0.5, minPlayers: 2 } });
+let g = await startGame(0, { profileFile: file, dm: { joinWindow: 0, countdown: 0.2, roundTime: 30, endDelay: 0.5, minPlayers: 2 } });
 const base = () => `http://127.0.0.1:${g.port}/api/profile`;
 const call = (method, token, body) => fetch(base(), { method, headers: { ...(token ? { 'X-Token': token } : {}), 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
 ok((await call('GET')).status === 401 && (await call('GET', 'tiny')).status === 401, 'API needs a valid token');

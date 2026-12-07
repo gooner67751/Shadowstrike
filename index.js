@@ -112,7 +112,7 @@ export function createServer(store = null) {
 
 import { attachWebSocket } from './ws.js';
 import { LobbyRoom } from './LobbyRoom.js';
-import { GameRoom } from './GameRoom.js';
+import { GameRoom, JOIN_WINDOW } from './GameRoom.js';
 import { loadArena } from './world.js';
 import { ProfileStore, publicProfile } from './ProfileStore.js';
 
@@ -124,8 +124,8 @@ export function startGame(port = PORT, { profileFile, ...opts } = {}) {
   // Saved profiles: data/profiles.json (or $PROFILE_FILE). Pass profileFile:null for memory only (tests).
   const store = new ProfileStore(profileFile === undefined ? (process.env.PROFILE_FILE || path.resolve(__dirname, '..', 'data', 'profiles.json')) : profileFile);
   const rooms = {
-    deathmatch: new GameRoom({ world: arena.world, spawns: arena.spawns, half: arena.half, mode: 'deathmatch', store, ...opts }),
-    gungame: new GameRoom({ world: arena.world, spawns: arena.spawns, half: arena.half, mode: 'gungame', store, ...opts }),
+    deathmatch: new GameRoom({ world: arena.world, spawns: arena.spawns, half: arena.half, mode: 'deathmatch', store, ...opts, dm: { joinWindow: JOIN_WINDOW, ...opts.dm } }),
+    gungame: new GameRoom({ world: arena.world, spawns: arena.spawns, half: arena.half, mode: 'gungame', store, ...opts, dm: { joinWindow: JOIN_WINDOW, ...opts.dm } }),
     lobby: new LobbyRoom({ store }),
   };
   const room = rooms.deathmatch;

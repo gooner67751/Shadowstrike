@@ -13,7 +13,7 @@ export function falloffMult(def, dist) {
 /** Damage of ONE bullet/pellet at `dist` hitting `zone` ('head' | 'body'). */
 export function damageFor(def, dist, zone) {
   const raw = def.damage * falloffMult(def, dist) * (zone === 'head' ? def.headMult : 1);
-  return Math.max(1, Math.round(raw));
+  return Number.isFinite(raw) ? Math.min(400, Math.max(1, Math.round(raw))) : 0;
 }
 
 /** Ray vs AABB. Returns entry distance t >= 0, or -1 if no hit within maxT. */
@@ -36,10 +36,13 @@ export function rayAABB(o, d, min, max, maxT = Infinity) {
 
 /** Hit zones of a player standing at feet position (x,y,z). Crouching shrinks the box so what you see is what you hit. */
 export function playerHitboxes(x, y, z, crouch = false) {
-  const bodyTop = crouch ? 0.85 : 1.45, headTop = crouch ? 1.15 : 1.75;
+  // Matches the player model piece by piece (see Dummy.js): legs, torso with the arms, and the head's bounding cube.
+  // Crouching squashes the model vertically (x1.15/1.75), so every height scales the same way.
+  const s = crouch ? 1.15 / 1.75 : 1;
   return [
-    { zone: 'body', min: [x - 0.4, y, z - 0.22], max: [x + 0.4, y + bodyTop, z + 0.22] },
-    { zone: 'head', min: [x - 0.15, y + bodyTop, z - 0.15], max: [x + 0.15, y + headTop, z + 0.15] },
+    { zone: 'body', min: [x - 0.225, y, z - 0.13], max: [x + 0.225, y + 0.8 * s, z + 0.13] },              // legs
+    { zone: 'body', min: [x - 0.43, y + 0.79 * s, z - 0.15], max: [x + 0.43, y + 1.41 * s, z + 0.15] },   // torso + arms
+    { zone: 'head', min: [x - 0.15, y + 1.45 * s, z - 0.15], max: [x + 0.15, y + 1.75 * s, z + 0.15] },   // head
   ];
 }
 

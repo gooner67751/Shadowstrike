@@ -7,7 +7,7 @@
 //   * last player alive wins; if time runs out the most eliminations among the living wins (tie = draw)
 //   * the first player to win `winsToWin` rounds wins the whole match: 'seriesEnd' event, then 'seriesOver' (go back to the lobby)
 
-export const DM_DEFAULTS = { countdown: 4, roundTime: 180, endDelay: 7, minPlayers: 3, winsToWin: 3 };
+export const DM_DEFAULTS = { countdown: 4, roundTime: 180, endDelay: 7, minPlayers: 2, maxPlayers: 6, joinWindow: 0, winsToWin: 3 };   // joinWindow: seconds to wait for more players once minPlayers is reached
 
 export class Deathmatch {
   constructor(opts = {}) {
@@ -17,6 +17,7 @@ export class Deathmatch {
     this.round = 0;
     this.timer = 0;                  // counts down in countdown / over
     this.timeLeft = this.cfg.roundTime;
+    this.gather = null;              // seconds left of the join window (null = not running)
     this.winnerId = null;
     this.reason = null;              // last_survivor | time | draw
     this.final = false;              // somebody reached winsToWin: no further rounds
@@ -29,8 +30,16 @@ export class Deathmatch {
   addParticipant(id, name, extra = {}) {
     if (this.players.has(id)) return false;
     this.players.set(id, { id, name, alive: this.phase !== 'live', kills: 0, deaths: 0, roundKills: 0, roundWins: 0, ...extra });
-    if (this.phase === 'waiting' && this.total >= this.cfg.minPlayers) this.startRound();
+    this._maybeGather();
     return true;
+  }
+
+  /** Waiting phase: once enough players are here, open the join window (or start at once if it is 0 s or the room is full). */
+  _maybeGather() {
+    if (this.phase !== 'waiting') return;
+    if (this.total < this.cfg.minPlayers) { this.gather = null; return; }
+    if (this.total >= this.cfg.maxPlayers || !(this.cfg.joinWindow > 0)) { this.gather = null; this.startRound(); return; }
+    if (this.gather === null) this.gather = this.cfg.joinWindow;
   }
 
   /** A player left (disconnect). They are eliminated if the round is live, then removed. */
@@ -44,6 +53,7 @@ export class Deathmatch {
     this.players.delete(id);
     if (this.phase === 'live') this._checkEnd();
     else if (this.phase === 'countdown' && this.total < this.cfg.minPlayers) this.phase = 'waiting';
+    if (this.phase === 'waiting') this._maybeGather();
     return true;
   }
 
@@ -76,7 +86,8 @@ export class Deathmatch {
 
   /** Advance time. Returns (and clears) the events that happened. */
   update(dt) {
-    if (this.phase === 'countdown') {
+    if (this.phase === 'waiting' && this.gather !== null) { this.gather -= dt; if (this.gather <= 0) { this.gather = null; this.startRound(); } }
+    else if (this.phase === 'countdown') {
       this.timer -= dt;
       if (this.timer <= 0) { this.phase = 'live'; this._events.push({ type: 'roundStart', round: this.round }); }
     } else if (this.phase === 'live') {
@@ -86,7 +97,7 @@ export class Deathmatch {
       this.timer -= dt;
       if (this.timer <= 0) {
         if (this.final) { this.phase = 'closed'; this._events.push({ type: 'seriesOver', winnerId: this.winnerId }); }
-        else this.total >= this.cfg.minPlayers ? this.startRound() : (this.phase = 'waiting');
+        else if (this.total >= this.cfg.minPlayers) this.startRound(); else { this.phase = 'waiting'; this.gather = null; }
       }
     }
     const ev = this._events; this._events = [];
@@ -133,7 +144,7 @@ export class Deathmatch {
       countdown: this.phase === 'countdown' ? Math.max(1, Math.ceil(this.timer)) : 0,
       timeLeft: Math.max(0, Math.ceil(this.timeLeft)),
       nextIn: this.phase === 'over' ? Math.max(0, Math.ceil(this.timer)) : 0, final: this.final, winsToWin: this.cfg.winsToWin,
-      alive: this.aliveCount, total: this.total, min: this.cfg.minPlayers, standings: this.standings(),
+      alive: this.aliveCount, total: this.total, min: this.cfg.minPlayers, max: this.cfg.maxPlayers, gather: this.gather === null ? 0 : Math.max(1, Math.ceil(this.gather)), standings: this.standings(),
       winnerId: this.winnerId, winnerName: w ? w.name : null, reason: this.reason,
     };
   }

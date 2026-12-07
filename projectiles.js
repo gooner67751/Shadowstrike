@@ -4,7 +4,7 @@
 // caller through `hooks`, so each host applies it with its own rules.
 
 export const GRENADES = {
-  frag:       { name: 'Frag Grenade',       fuse: 2.4, radius: 9,   rays: 1200, perRay: 3, maxDamage: 320, selfMult: 0.5, color: 0x5a7d3a },
+  frag:       { name: 'Frag Grenade',       fuse: 2.4, radius: 9,   rays: 1200, perRay: 4.5, maxDamage: 320, selfMult: 0.5, color: 0x5a7d3a },
   shockwave:  { name: 'Shockwave Grenade',  fuse: 1.6, radius: 8,   knock: 14, up: 6.5, color: 0x4cc9f0 },
   vortex:     { name: 'Vortex Grenade',     fuse: 1.8, radius: 18,  pull: 10, speed: 32, color: 0x9b5de5 },
   smoke:      { name: 'Smoke Grenade',      fuse: 1.2, radius: 4.5, duration: 9, color: 0x9aa3b2 },

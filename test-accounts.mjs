@@ -6,7 +6,7 @@ let pass = 0, fail = 0;
 const ok = (c, m) => { if (c) pass++; else { fail++; console.log('FAIL ' + m); } };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ss-acc-')); const file = path.join(dir, 'profiles.json');
-let g = await startGame(0, { profileFile: file, dm: { countdown: 0.2, roundTime: 30, endDelay: 0.5, minPlayers: 2 } });
+let g = await startGame(0, { profileFile: file, dm: { joinWindow: 0, countdown: 0.2, roundTime: 30, endDelay: 0.5, minPlayers: 2 } });
 const url = (p) => `http://127.0.0.1:${g.port}${p}`;
 const post = (p, body, token) => fetch(url(p), { method: 'POST', headers: { 'Content-Type': 'application/json', ...(token ? { 'X-Token': token } : {}) }, body: JSON.stringify(body) });
 const get = (p, token) => fetch(url(p), { headers: token ? { 'X-Token': token } : {} }).then((r) => r.json());

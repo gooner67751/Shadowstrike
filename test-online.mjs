@@ -6,7 +6,7 @@ let pass = 0, fail = 0;
 const ok = (c, m) => { if (c) pass++; else { fail++; console.log('FAIL ' + m); } };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-const g = await startGame(0, { profileFile: null, dm: { countdown: 0.3, roundTime: 30, endDelay: 0.6, minPlayers: 2 } });
+const g = await startGame(0, { profileFile: null, dm: { joinWindow: 0, countdown: 0.3, roundTime: 30, endDelay: 0.6, minPlayers: 2 } });
 const url = `ws://127.0.0.1:${g.port}/ws`;
 
 class Client {

@@ -6,7 +6,7 @@
 export const GG_LADDER = [
   'assault_rifle', 'smg', 'shotgun', 'burst_rifle', 'ricochet', 'sniper', 'pistol', 'machine_pistol', 'revolver', 'hand_cannon',
 ];
-export const GG_DEFAULTS = { countdown: 3, endDelay: 7, minPlayers: 2, winsToWin: 3, ladder: GG_LADDER };
+export const GG_DEFAULTS = { countdown: 3, endDelay: 7, minPlayers: 2, maxPlayers: 6, joinWindow: 0, winsToWin: 3, ladder: GG_LADDER };
 
 export class GunGame {
   constructor(opts = {}) {
@@ -15,7 +15,7 @@ export class GunGame {
     this.players = new Map();
     this.phase = 'waiting';
     this.match = 0;
-    this.timer = 0;
+    this.timer = 0; this.gather = null;
     this.winnerId = null;
     this.final = false;       // somebody reached winsToWin ladder wins: the series is over
     this._events = [];
@@ -26,12 +26,21 @@ export class GunGame {
   addParticipant(id, name) {
     if (this.players.has(id)) return false;
     this.players.set(id, { id, name, level: 0, kills: 0, deaths: 0, wins: 0 });
-    if (this.phase === 'waiting' && this.total >= this.cfg.minPlayers) this._start();
+    this._maybeGather();
     return true;
+  }
+  /** Waiting phase: once enough players are here, open the join window (or start at once if it is 0 s or the room is full). */
+  _maybeGather() {
+    if (this.phase !== 'waiting') return;
+    if (this.total < this.cfg.minPlayers) { this.gather = null; return; }
+    if (this.total >= this.cfg.maxPlayers || !(this.cfg.joinWindow > 0)) { this.gather = null; this._start(); return; }
+    if (this.gather === null) this.gather = this.cfg.joinWindow;
   }
   removeParticipant(id) {
     if (!this.players.delete(id)) return false;
-    if (this.phase === 'live' && this.total < this.cfg.minPlayers) { this.phase = 'waiting'; }
+    if (this.phase === 'live' && this.total < 2) { this.phase = 'waiting'; this.gather = null; }       // nobody left to play against
+    else if (this.phase === 'countdown' && this.total < this.cfg.minPlayers) { this.phase = 'waiting'; this.gather = null; }
+    if (this.phase === 'waiting') this._maybeGather();
     return true;
   }
   _start() {
@@ -68,14 +77,15 @@ export class GunGame {
   }
 
   update(dt) {
-    if (this.phase === 'countdown') {
+    if (this.phase === 'waiting' && this.gather !== null) { this.gather -= dt; if (this.gather <= 0) { this.gather = null; this._start(); } }
+    else if (this.phase === 'countdown') {
       this.timer -= dt;
       if (this.timer <= 0) { this.phase = 'live'; this._events.push({ type: 'start', match: this.match }); }
     } else if (this.phase === 'over') {
       this.timer -= dt;
       if (this.timer <= 0) {
         if (this.final) { this.phase = 'closed'; this._events.push({ type: 'seriesOver', winnerId: this.winnerId }); }
-        else this.total >= this.cfg.minPlayers ? this._start() : (this.phase = 'waiting');
+        else if (this.total >= this.cfg.minPlayers) this._start(); else { this.phase = 'waiting'; this.gather = null; }
       }
     }
     const ev = this._events; this._events = []; return ev;
@@ -91,7 +101,7 @@ export class GunGame {
     const me = this.players.get(myId);
     const w = this.winnerId ? this.players.get(this.winnerId) : null;
     return {
-      phase: this.phase, match: this.match, levels: this.ladder.length, total: this.total, min: this.cfg.minPlayers, final: this.final, winsToWin: this.cfg.winsToWin,
+      phase: this.phase, match: this.match, levels: this.ladder.length, total: this.total, min: this.cfg.minPlayers, max: this.cfg.maxPlayers, gather: this.gather === null ? 0 : Math.max(1, Math.ceil(this.gather)), final: this.final, winsToWin: this.cfg.winsToWin,
       countdown: this.phase === 'countdown' ? Math.max(1, Math.ceil(this.timer)) : 0,
       nextIn: this.phase === 'over' ? Math.max(0, Math.ceil(this.timer)) : 0,
       level: me ? me.level : 0, weapon: me ? this.ladder[me.level] : null,
