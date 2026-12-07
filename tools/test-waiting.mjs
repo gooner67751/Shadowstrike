@@ -1,0 +1,33 @@
+// The room needs 3 players, then waits a join window (15 s in the real game, 1.2 s here) for more; it holds 6 at most.
+import { startGame } from '../server/index.js';
+import { ROOM_MIN_PLAYERS, ROOM_MAX_PLAYERS, JOIN_WINDOW } from '../server/GameRoom.js';
+let pass = 0, fail = 0;
+const ok = (c, m) => { if (c) pass++; else { fail++; console.log('FAIL ' + m); } };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+ok(ROOM_MIN_PLAYERS === 3 && ROOM_MAX_PLAYERS === 6 && JOIN_WINDOW === 15, 'rules: 3 to start, 6 max, 15 s window');
+const g = await startGame(0, { profileFile: null, dm: { joinWindow: 1.2, countdown: 0.3 } });
+const mk = async (name) => { const c = { msgs: [], ws: new WebSocket(`ws://127.0.0.1:${g.port}/ws`) }; c.ws.onmessage = (e) => c.msgs.push(JSON.parse(e.data));
+  await new Promise((r) => { c.ws.onopen = r; }); c.ws.send(JSON.stringify({ t: 'join', mode: 'deathmatch', name })); c.has = (t) => c.msgs.some((m) => m.t === t); c.last = () => c.msgs.filter((m) => m.state).at(-1)?.state; return c; };
+const a = await mk('A'); await sleep(150);
+ok(a.msgs[0].state.phase === 'waiting' && a.msgs[0].state.total === 1 && a.msgs[0].state.min === 3 && a.msgs[0].state.max === 6, 'welcome says waiting 1 / 3');
+const b = await mk('B'); await sleep(150);
+ok(!a.has('spawn') && !b.has('spawn') && g.room.dm.phase === 'waiting' && !g.room.dm.gather, 'two players: still waiting, no window yet');
+const c = await mk('C'); await sleep(200);
+ok(g.room.dm.phase === 'waiting' && g.room.dm.gather > 0 && !a.has('spawn'), 'the third player opens the join window; nobody spawns yet');
+const d = await mk('D'); await sleep(200);
+ok(g.room.dm.phase === 'waiting' && g.room.size === 4, 'a fourth player can still join during the window');
+await sleep(1300);
+ok([a, b, c, d].every((x) => x.has('spawn')) && g.room.dm.phase !== 'waiting', 'when the window ends everyone (all 4) spawns and the round starts');
+const sp = [a, b, c, d].map((x) => x.msgs.filter((m) => m.t === 'spawn').at(-1)); ok(new Set(sp.map((s) => s.x + ',' + s.z)).size === 4, 'spawn at different spots');
+const e = await mk('E'), f = await mk('F'); await sleep(200);
+ok(g.room.size === 6, 'six players fit');
+const h = await mk('H'); await sleep(250);
+ok(h.has('full') && g.room.size === 6, 'a seventh player is turned away ("full")');
+for (const x of [a, b, c, d, e, f, h]) x.ws.close(); await sleep(150); g.stop();
+// the window is skipped when the room fills up
+const g2 = await startGame(0, { profileFile: null, dm: { joinWindow: 30, countdown: 0.3 } });
+const mk2 = async (name) => { const c = { ws: new WebSocket(`ws://127.0.0.1:${g2.port}/ws`) }; await new Promise((r) => { c.ws.onopen = r; }); c.ws.send(JSON.stringify({ t: 'join', mode: 'deathmatch', name })); return c; };
+const cl = []; for (let i = 0; i < 6; i++) cl.push(await mk2('P' + i)); await sleep(250);
+ok(g2.room.dm.phase === 'countdown' || g2.room.dm.phase === 'live', 'the 6th player starts the match without waiting out the window');
+cl.forEach((x) => x.ws.close()); await sleep(100); g2.stop();
+console.log(`${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
