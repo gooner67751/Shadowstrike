@@ -120,3 +120,6 @@ Players and bullets are kept inside the arena (`world.bounds`): the client clamp
 
 ## Aiming accuracy and air state
 Spread counts you as "in the air" only after 0.15 s without ground contact (or at once when you jump), so walking over bumps and ramps no longer flips your spread between ground and air every frame.
+
+## Live chat
+Press **Enter** anywhere (lobby, Deathmatch, Gun Game, private parties, even while waiting or dead) to open the chat box, Enter again to send, Esc to cancel, Up/Down arrows recall your last messages. Chat goes to the room you are in: everybody in the lobby, or everybody in your match / party; parties stay private. The server (`server/chat.js`) cleans each message (120 characters max, control characters removed), allows a burst of 4 then one message per 1.2 s, and drops an immediate repeat. Messages are shown as plain text only. The Sandbox is offline, so chat tells you it is not connected there. There is no profanity filter or moderation yet.

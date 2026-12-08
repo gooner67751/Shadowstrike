@@ -2,6 +2,7 @@
 // It owns round rules (shared/modes/Deathmatch.js), health, ammo / fire-rate (shared WeaponState) and hit
 // detection (shared resolveShot against the exported arena geometry). Clients only send their position, aim and
 // button state; they can never say "I hit X" or "I have 999 HP".
+import { handleChat } from './chat.js';
 import { Deathmatch, assignSpawns } from '../shared/modes/Deathmatch.js';
 import { ProfileStore, publicProfile } from './ProfileStore.js';
 import { GunGame } from '../shared/modes/GunGame.js';
@@ -166,6 +167,11 @@ export class GameRoom {
     if (!p || !m || typeof m !== 'object') return;
     if (m.t === 'in') this._input(p, m);
     else if (m.t === 'ping') p.send({ t: 'pong', c: m.c });
+    else if (m.t === 'chat') {                                  // live chat: everyone in this room (match, waiting room or party)
+      const r = handleChat(p, m);
+      if (r.error) p.send({ t: 'chat', sys: true, text: r.error });
+      else if (r.msg) this._broadcast(r.msg);
+    }
   }
 
   _input(p, m) {

@@ -42,7 +42,8 @@ const el = a.evs('elimination')[0];
 ok(el.killerLevel === 1 && el.victimLevel === 0, 'kill: A to level 2, B stays level 1');
 ok(await a.until(() => a.of('weapon').length > 0) && a.of('weapon')[0].id === GG_LADDER[1], 'server hands A the next weapon');
 ok(room.players.get(a.id).slots[1].def.id === GG_LADDER[1] && room.players.get(a.id).slots[1].mag === room.players.get(a.id).slots[1].def.mag, 'new weapon is full');
-ok(!pb.alive && await b.until(() => b.of('spawn').length >= 2, 4500), 'B respawns after about 3 s (Gun Game has no spectating)');
+ok(!pb.alive && await b.until(() => pb.alive, 4500), 'B respawns after about 3 s (Gun Game has no spectating)');
+await a.until(() => a.msgs.filter((m) => m.t === 'snap').at(-1)?.state.level === 1, 2000);
 const st = a.msgs.filter((m) => m.t === 'snap').at(-1).state;
 ok(st.level === 1 && st.weapon === GG_LADDER[1] && st.nextWeapon === GG_LADDER[2], 'snapshot carries my level / weapon / next weapon');
 

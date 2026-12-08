@@ -269,3 +269,14 @@ body.in-lobby button#party-open { display: block; }
 #throwbar.on { display: block; }
 #throwbar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #4cd964, #ffd84d 60%, #ff4d4d); }
 body.in-lobby #throwbar { display: none; }
+
+#chat { position: fixed; left: 14px; bottom: 120px; width: min(420px, 46vw); z-index: 70; pointer-events: none; opacity: 0; transition: opacity .25s; font: 600 13px/1.35 "Segoe UI", system-ui, sans-serif; }
+#chat.show, #chat.open { opacity: 1; }
+#chat-log { max-height: 190px; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; }
+.chat-line { background: rgba(8,6,15,.55); padding: 2px 8px; margin-top: 2px; border-radius: 4px; color: #fff; text-shadow: 0 1px 2px #000; word-break: break-word; }
+.chat-line b { color: var(--accent); }
+.chat-line.me b { color: #ffd84d; }
+.chat-line.sys { color: #9fb3c8; font-style: italic; }
+#chat.open #chat-log { overflow-y: auto; pointer-events: auto; max-height: 260px; }
+#chat-input { display: none; width: 100%; box-sizing: border-box; margin-top: 6px; padding: 8px 10px; border-radius: 6px; border: 1px solid var(--accent); background: rgba(8,6,15,.85); color: #fff; font: 600 14px "Segoe UI", system-ui, sans-serif; }
+#chat.open #chat-input { display: block; pointer-events: auto; }

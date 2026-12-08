@@ -1,4 +1,5 @@
 // SHADOWSTRIKE client bootstrap + game loop (M2: combat).
+import { Chat } from './ui/Chat.js';
 import * as THREE from 'three';
 import { GameRenderer } from './core/Renderer.js';
 import { Input } from './core/Input.js';
@@ -328,6 +329,15 @@ try {
     authPass.autocomplete = m === 'login' ? 'current-password' : 'new-password';
     $('auth-hint').textContent = m === 'login' ? 'Use the username and password you created.' : '3-16 letters, numbers or _  \u00b7  password 6+ characters. Your guest stats are kept.';
   }
+  // ---- Live chat: goes to whatever you are connected to (the lobby, or the match / party you are in) ----
+  const chat = new Chat({
+    root: $('chat'), log: $('chat-log'), input: $('chat-input'),
+    send: (text) => { const c = net || lobbyNet; if (!c) return false; c.send({ t: 'chat', text }); return true; },
+    canOpen: () => !loadoutOpen,
+    onOpen: () => { input.keys.clear(); input.mouseButtons.clear(); },
+    onClose: () => { input.keys.clear(); },
+  });
+
   // ---- Private party panel ----
   const partyEl = $('party'), partyCode = $('party-code'), partyErr = $('party-error');
   function showParty() { partyErr.textContent = ''; partyEl.classList.add('open'); document.exitPointerLock?.(); try { partyCode.focus(); } catch { /* ignore */ } }
@@ -403,7 +413,7 @@ try {
     n.on('lobby', (m) => lobbyRemote.sync(m.players, n.id));
     n.connect({ mode: 'lobby', name: profile.username, loadout: profile.loadout, token: getToken() }).then((w) => {
       if (gen !== lobbyGen || mode !== 'lobby') { n.close(); return; }
-      lobbyNet = n; lobbyRemote.sync(w.players || [], n.id);
+      lobbyNet = n; lobbyRemote.sync(w.players || [], n.id); chat.myId = n.id; n.on('chat', (m) => chat.receive(m)); chat.system('LOBBY CHAT: EVERYONE IN THE LOBBY SEES WHAT YOU TYPE. PRESS ENTER TO TALK.');
       n.on('close', () => { if (lobbyNet === n) { lobbyNet = null; lobbyRemote.clear(); setTimeout(() => { if (mode === 'lobby' && !lobbyNet) startLobbyNet(); }, 3000); } });
     }).catch(() => { /* server not reachable: lobby stays empty */ });
   }
@@ -470,7 +480,7 @@ try {
       net = n; onlineState = w.state; dmFrozen = w.state.phase === 'countdown';
       $('mode-label').textContent = `${MODES[which].name}  -  ${party ? 'PARTY' : 'ONLINE'}${n.transport === 'http' ? ' (COMPAT MODE)' : ''}`;
       if (n.transport === 'http') hud.toast('YOUR NETWORK BLOCKS WEBSOCKETS: USING COMPATIBILITY MODE (A BIT LAGGIER)', 4000);
-      wireNet(n);
+      wireNet(n); chat.myId = n.id; n.on('chat', (m) => chat.receive(m)); chat.system(`${party ? 'PARTY' : MODES[which].name} CHAT: EVERYONE IN THIS ROOM SEES IT. PRESS ENTER TO TALK.`);
       remote.sync(w.players, n.id); pickupVis.sync(w.pickups || []);
     }).catch((e) => {
       if (gen !== netGen || mode !== 'match') return;

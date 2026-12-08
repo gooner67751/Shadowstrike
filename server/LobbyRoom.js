@@ -1,6 +1,7 @@
 // The lobby is social only: everyone standing in the lobby can see everyone else (name, position, crouch, weapon).
 // Nothing here affects a match, so the server just keeps positions inside the lobby bounds and broadcasts them.
 import { cleanName, cleanLoadout } from './GameRoom.js';
+import { handleChat } from './chat.js';
 
 const BOUND = 23, MAX_PLAYERS = 60, SEND_EVERY = 0.1;
 const num = (v, lo, hi, d = 0) => (Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : d);
@@ -23,7 +24,14 @@ export class LobbyRoom {
 
   message(id, m) {
     const p = this.players.get(id);
-    if (!p || !m || m.t !== 'in') return;
+    if (!p || !m) return;
+    if (m.t === 'chat') {                                       // live chat for everyone standing in the lobby
+      const r = handleChat(p, m);
+      if (r.error) { try { p.conn.send(JSON.stringify({ t: 'chat', sys: true, text: r.error })); } catch { /* closed */ } }
+      else if (r.out) for (const q of this.players.values()) { try { q.conn.send(r.out); } catch { /* closed */ } }
+      return;
+    }
+    if (m.t !== 'in') return;
     p.x = num(m.x, -BOUND, BOUND); p.y = num(m.y, 0, 6); p.z = num(m.z, -BOUND, BOUND, 20);
     p.yaw = num(m.yaw, -10, 10); p.cr = !!m.cr;
   }
