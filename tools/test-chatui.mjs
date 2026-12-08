@@ -12,9 +12,11 @@ const chat = new Chat({ root, log, input, send: (t) => { sent.push(t); return tr
 const key = (code, key = code) => { let stopped = false, prevented = false; const e = { code, key, repeat: false, target: doc.activeElement, preventDefault() { prevented = true; }, stopPropagation() { stopped = true; }, stopImmediatePropagation() { stopped = true; } }; for (const f of docL.keydown || []) f(e); return { stopped, prevented }; };
 const typed = (k) => { let stopped = false; const e = { key: k, code: k, preventDefault() {}, stopPropagation() { stopped = true; } }; for (const f of input._l.keydown || []) f(e); return stopped; };
 ok(!chat.isOpen, 'starts closed');
-const r = key('Enter'); ok(chat.isOpen && opened === 1 && r.prevented && doc.activeElement === input && root.classList.contains('open'), 'Enter opens the chat and focuses the input');
+doc.activeElement = { tagName: 'BUTTON', blur() { doc.activeElement = null; } };   // e.g. the PLAY button you just clicked
+key('Enter'); ok(chat.isOpen, 'Enter opens the chat even when a button (PLAY) has focus'); typed('Escape');
+const r = key('Enter'); ok(chat.isOpen && opened === 2 && r.prevented && doc.activeElement === input && root.classList.contains('open'), 'Enter opens the chat and focuses the input');
 ok(typed('w') && typed('Space'), 'keys typed in the box never reach the game (stopPropagation)');
-input.value = 'hello team'; typed('Enter'); ok(!chat.isOpen && closed === 1 && sent[0] === 'hello team', 'Enter sends and closes');
+input.value = 'hello team'; typed('Enter'); ok(!chat.isOpen && closed === 2 && sent[0] === 'hello team', 'Enter sends and closes');
 key('Enter'); typed('Escape'); ok(!chat.isOpen && sent.length === 1, 'Esc cancels without sending');
 key('Enter'); input.value = '   '; typed('Enter'); ok(sent.length === 1, 'blank messages are not sent');
 can = false; key('Enter'); ok(!chat.isOpen, 'does not open while a menu says it cannot');

@@ -20,7 +20,8 @@ export class Chat {
     document.addEventListener('keydown', (e) => {
       if (e.code !== 'Enter' || e.repeat || this.isOpen) return;
       const a = document.activeElement;
-      if (a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT' || a.tagName === 'BUTTON')) return;
+      if (a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT')) return;   // (a focused button, like PLAY after you click it, must not block this)
+      if (a && a.tagName === 'BUTTON') a.blur();
       if (document.querySelector('#auth.open, #party.open, #settings.open') || !this.canOpen()) return;
       e.preventDefault(); e.stopPropagation(); this.open();
     }, true);
