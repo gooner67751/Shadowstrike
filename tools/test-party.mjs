@@ -1,0 +1,41 @@
+// Private parties: host with a code, join by code, mode comes from the code, unknown code, full, unrated, cleanup.
+import { startGame } from '../server/index.js';
+let pass = 0, fail = 0;
+const ok = (c, m) => { if (c) pass++; else { fail++; console.log('FAIL ' + m); } };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const g = await startGame(0, { profileFile: null, dm: { joinWindow: 0.5, countdown: 0.3 } });
+const mk = async (join) => { const c = { msgs: [], ws: new WebSocket(`ws://127.0.0.1:${g.port}/ws`) }; c.ws.onmessage = (e) => c.msgs.push(JSON.parse(e.data));
+  await new Promise((r) => { c.ws.onopen = r; }); c.ws.send(JSON.stringify({ t: 'join', ...join })); c.has = (t) => c.msgs.some((m) => m.t === t); await sleep(150); return c; };
+const lookup = async (code) => fetch(`http://127.0.0.1:${g.port}/api/party?code=${code}`);
+
+const h = await mk({ mode: 'gungame', party: 'new', name: 'Host' });
+const code = h.msgs[0]?.state?.party;
+ok(/^[A-Z2-9]{5}$/.test(code || ''), 'host gets a 5-character code in the welcome state: ' + code);
+ok(h.msgs[0].mode === 'gungame' && g.parties.size === 1, 'party is a gun game room');
+ok(g.room.size === 0 && g.rooms.gungame.size === 0, 'party players are not in the public rooms');
+const r = await lookup(code.toLowerCase()); const info = await r.json();
+ok(r.status === 200 && info.mode === 'gungame' && info.size === 1 && info.max === 6, 'lookup works (case-insensitive) and reports mode/size');
+ok((await lookup('ZZZZZ')).status === 404, 'unknown code lookup is 404');
+const j = await mk({ mode: 'deathmatch', party: code.toLowerCase(), name: 'Friend' });
+ok(j.msgs[0]?.mode === 'gungame' && j.msgs[0].state.party === code, 'joining by code uses the code\'s mode (not the requested one)');
+ok(g.parties.get(code).room.size === 2, 'two players in the party');
+const bad = await mk({ mode: 'deathmatch', party: 'NOPE5', name: 'X' });
+ok(bad.has('noparty') && !bad.has('welcome'), 'wrong code -> noparty');
+const k = await mk({ mode: 'gungame', party: code, name: 'K' });
+await sleep(700);
+ok(k.msgs.some((m) => m.t === 'spawn') && g.parties.get(code).room.dm.phase !== 'waiting', 'party starts with 3 players');
+const extra = []; for (let i = 0; i < 3; i++) extra.push(await mk({ mode: 'gungame', party: code, name: 'E' + i }));
+const over = await mk({ mode: 'gungame', party: code, name: 'Over' });
+ok(over.has('full') && g.parties.get(code).room.size === 6, 'party holds 6, the 7th is turned away');
+const room = g.parties.get(code).room; ok([...room.players.values()].every((p) => p.key === null), 'party players are unrated / no stats');
+const pub = await mk({ mode: 'gungame', name: 'Pub' }); ok(pub.msgs[0]?.state?.party === undefined && g.rooms.gungame.size === 1, 'public rooms are unaffected');
+// second party gets a different code; parties are capped
+const h2 = await mk({ mode: 'deathmatch', party: 'new', name: 'H2' }); ok(h2.msgs[0].state.party && h2.msgs[0].state.party !== code && h2.msgs[0].mode === 'deathmatch', 'second party, different code');
+const bogus = await mk({ mode: 'sandbox', party: 'new', name: 'B' }); ok(!bogus.has('welcome'), 'cannot host a non-match mode');
+for (const c of [h, j, k, over, pub, h2, bad, bogus, ...extra]) c.ws.close();
+await sleep(200);
+ok([...g.parties.values()].every((e) => e.room.size === 0), 'everyone left');
+for (const e of g.parties.values()) e.emptySince = Date.now() - 31000;
+await sleep(200);
+ok(g.parties.size === 0 && (await lookup(code)).status === 404, 'empty parties are removed after 30 s');
+g.stop(); console.log(`${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

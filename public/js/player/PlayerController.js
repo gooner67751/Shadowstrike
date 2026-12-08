@@ -213,6 +213,13 @@ PlayerController.prototype.startPull = function (g, max, speed) {
   const c = [this.pos[0], this.pos[1] + this.height * 0.6, this.pos[2]], d = Math.hypot(g[0] - c[0], g[1] - c[1], g[2] - c[2]) || 1, m = Math.min(d, max);
   this.grapple = { target: [c[0] + (g[0] - c[0]) / d * m, c[1] + (g[1] - c[1]) / d * m, c[2] + (g[2] - c[2]) / d * m], anchor: null, speed, left: 1.5, age: 0, exact: true };
 };
+/** Shockwave grenade: get shoved `dist` metres straight away from `from` (horizontally, with a little hop). */
+PlayerController.prototype.startShove = function (from, dist, speed) {
+  const c = [this.pos[0], this.pos[1] + this.height * 0.6, this.pos[2]];
+  let ax = c[0] - from[0], az = c[2] - from[2]; const l = Math.hypot(ax, az);
+  if (l < 0.05) { ax = 1; az = 0; } else { ax /= l; az /= l; }
+  this.grapple = { target: [c[0] + ax * dist, c[1] + 0.8, c[2] + az * dist], anchor: null, speed, left: 1.5, age: 0, exact: true, stall: 0, lastD: Infinity };
+};
 PlayerController.prototype.cancelGrapple = function () { this.grapple = null; };
 
 /** One step of the pull. Returns true while still pulling. Jump lets go (and keeps your speed). */

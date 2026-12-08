@@ -2,6 +2,7 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -75,11 +76,24 @@ function handleProfileApi(store, req, res) {
   json(res, 405, { error: 'method not allowed' });
 }
 
-export function createServer(store = null) {
+// ---- GET /api/party?code=ABCDE -> { mode, size, max } so the client knows which kind of match a code opens ----
+const lookups = new Map();                                   // ip -> { n, reset }: stop people guessing codes
+function handlePartyApi(req, res, q, partyLookup) {
+  const ip = ipOf(req), now = Date.now(); let e = lookups.get(ip);
+  if (!e || now > e.reset) { e = { n: 0, reset: now + 60000 }; lookups.set(ip, e); }
+  if (++e.n > 40) return json(res, 429, { error: 'too many tries, wait a minute' });
+  const info = partyLookup(String(q.get('code') || ''));
+  if (!info) return json(res, 404, { error: 'no party with that code' });
+  json(res, 200, info);
+}
+
+export function createServer(store = null, transport = null, partyLookup = null) {
   return http.createServer((req, res) => {
     try {
-      const urlPath = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+      const url = new URL(req.url, 'http://x'), urlPath = decodeURIComponent(url.pathname);
+      if (transport && transport.handle(req, res, urlPath, url.searchParams)) return;
       if (urlPath === '/api/register' || urlPath === '/api/login' || urlPath === '/api/logout') { if (!store) return json(res, 404, { error: 'accounts disabled' }); return handleAuthApi(store, urlPath, req, res); }
+      if (urlPath === '/api/party') { if (!partyLookup) return json(res, 404, { error: 'parties disabled' }); return handlePartyApi(req, res, url.searchParams, partyLookup); }
       if (urlPath === '/api/leaderboard') { if (!store) return json(res, 404, { error: 'profiles disabled' }); return json(res, 200, store.leaderboard(50, store.keyOf(req.headers['x-token']))); }
       if (urlPath === '/api/profile') { if (!store) return json(res, 404, { error: 'profiles disabled' }); return handleProfileApi(store, req, res); }
       // /shared/* is served from the shared folder, everything else from /public.
@@ -111,6 +125,7 @@ export function createServer(store = null) {
 }
 
 import { attachWebSocket } from './ws.js';
+import { createPollTransport } from './httpTransport.js';
 import { LobbyRoom } from './LobbyRoom.js';
 import { GameRoom, JOIN_WINDOW } from './GameRoom.js';
 import { loadArena } from './world.js';
@@ -129,26 +144,52 @@ export function startGame(port = PORT, { profileFile, ...opts } = {}) {
     lobby: new LobbyRoom({ store }),
   };
   const room = rooms.deathmatch;
-  const server = createServer(store);
+  // Private parties: a room made on demand with a short code, removed 30 s after the last player leaves.
+  const parties = new Map();                                  // CODE -> { room, emptySince }
+  const MAX_PARTIES = 30, CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+  const newCode = () => { for (;;) { let c = ''; for (let i = 0; i < 5; i++) c += CODE_CHARS[crypto.randomInt(CODE_CHARS.length)]; if (!parties.has(c)) return c; } };
+  const partyLookup = (code) => { const e = parties.get(code.trim().toUpperCase()); return e ? { mode: e.room.mode, size: e.room.size, max: e.room.cfg.maxPlayers } : null; };
+  const openParty = (mode) => {
+    if (parties.size >= MAX_PARTIES) return null;
+    const code = newCode();
+    const room = new GameRoom({ world: arena.world, spawns: arena.spawns, half: arena.half, mode, store, ...opts, party: code, dm: { joinWindow: JOIN_WINDOW, ...opts.dm } });
+    parties.set(code, { room, emptySince: null }); return room;
+  };
   const conns = new Set();
-  attachWebSocket(server, {
-    path: '/ws',
-    onConnection(conn) {
-      let player = null, mine = null;
-      conns.add(conn);
-      conn.on('message', (text) => {
-        let m; try { m = JSON.parse(text); } catch { return; }
-        if (!player) { if (m.t === 'join' && rooms[m.mode]) { mine = rooms[m.mode]; player = mine.join(conn, m); } return; }
-        mine.message(player.id, m);
-      });
-      conn.on('close', () => { conns.delete(conn); if (player) mine.leave(player.id); });
-    },
-  });
+  // One connection handler for both transports: a WebSocket, or the plain-HTTPS fallback for networks that block WebSockets.
+  const onConnection = (conn) => {
+    let player = null, mine = null;
+    conns.add(conn);
+    conn.on('message', (text) => {
+      let m; try { m = JSON.parse(text); } catch { return; }
+      if (!player) {
+        if (m.t !== 'join') return;
+        if (m.party) {                                                       // private party: 'new' hosts one, a code joins one
+          if (m.party === 'new') {
+            if (m.mode !== 'deathmatch' && m.mode !== 'gungame') return;
+            mine = openParty(m.mode); if (!mine) { conn.send(JSON.stringify({ t: 'busy' })); conn.close?.(1000); return; }
+          } else {
+            const e = parties.get(String(m.party).trim().toUpperCase());
+            if (!e) { conn.send(JSON.stringify({ t: 'noparty' })); conn.close?.(1000); return; }
+            mine = e.room;
+          }
+          player = mine.join(conn, m); if (!player) mine = null; return;
+        }
+        if (rooms[m.mode]) { mine = rooms[m.mode]; player = mine.join(conn, m); }
+        return;
+      }
+      mine.message(player.id, m);
+    });
+    conn.on('close', () => { conns.delete(conn); if (player) mine.leave(player.id); });
+  };
+  const transport = createPollTransport(onConnection);
+  const server = createServer(store, transport, partyLookup);
+  attachWebSocket(server, { path: '/ws', onConnection });
   let last = Date.now();
-  const timer = setInterval(() => { const n = Date.now(); const dt = Math.min(0.25, (n - last) / 1000); for (const r of Object.values(rooms)) r.tick(dt); last = n; }, 1000 / TICK);
+  const timer = setInterval(() => { const n = Date.now(); const dt = Math.min(0.25, (n - last) / 1000); for (const r of Object.values(rooms)) r.tick(dt); for (const [c, e] of parties) { e.room.tick(dt); if (e.room.size > 0) e.emptySince = null; else if (e.emptySince === null) e.emptySince = n; else if (n - e.emptySince > 30000) parties.delete(c); } last = n; }, 1000 / TICK);
   const bye = () => { try { store.close(); } catch {} process.exit(0); };   // Render sends SIGTERM on redeploy: save first
   if (profileFile === undefined) { process.once('SIGTERM', bye); process.once('SIGINT', bye); }
-  return new Promise((resolve) => server.listen(port, () => resolve({ server, room, rooms, store, port: server.address().port, stop: () => { clearInterval(timer); store.close(); for (const c of [...conns]) c.close(1001); server.close(); server.closeAllConnections?.(); } })));
+  return new Promise((resolve) => server.listen(port, () => resolve({ server, room, rooms, store, port: server.address().port, parties, stop: () => { clearInterval(timer); transport.stop(); store.close(); for (const c of [...conns]) c.close(1001); server.close(); server.closeAllConnections?.(); } })));
 }
 
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);

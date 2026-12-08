@@ -4,7 +4,7 @@ let pass = 0, fail = 0;
 const ok = (c, m) => { if (c) pass++; else { fail++; console.log('FAIL ' + m); } };
 const mk = (targets, world = new CollisionWorld(), log = []) => {
   const sys = new GrenadeSystem({ world, getTargets: () => targets, hooks: {
-    damage: (id, a, o, k) => log.push(['dmg', id, a, o, k]), impulse: (id, v) => log.push(['imp', id, v]), flash: (id, s) => log.push(['flash', id, s]), boom: (e) => log.push(['boom', e.kind, e.pos]), pull: (id, g, max, sp) => log.push(['pull', id, g, max, sp]) } });
+    damage: (id, a, o, k) => log.push(['dmg', id, a, o, k]), impulse: (id, v) => log.push(['imp', id, v]), push: (id, g, dist, sp) => log.push(['push', id, g, dist, sp]), flash: (id, s) => log.push(['flash', id, s]), boom: (e) => log.push(['boom', e.kind, e.pos]), pull: (id, g, max, sp) => log.push(['pull', id, g, max, sp]) } });
   return { sys, log };
 };
 const run = (sys, sec) => { for (let t = 0; t < sec; t += 1 / 30) sys.update(1 / 30); };
@@ -42,12 +42,13 @@ const T = (id, x, z, extra = {}) => ({ id, pos: [x, 0, z], alive: true, dir: [0,
   sys.projs.push({ id: 6, kind: 'frag', ownerId: 'x', age: 0, resting: true, pos: [0, 0.12, -8], vel: [0, 0, 0] }); run(sys, 2.6);
   const d = Object.fromEntries(log.filter((l) => l[0] === 'dmg').map((l) => [l[1], l[2]]));
   ok(d.in > 0 && d.out === undefined, `rays end at the radius (inside ${d.in}, outside ${d.out})`); }
-// shockwave: knockback away from the blast, nobody hurt
-{ const a = T('a', 2, -8), b = T('b', 0, -12), far = T('far', 30, 0); const { sys, log } = mk([a, b, far]);
+// shockwave (the vortex reversed): everyone in range is shoved 10 m straight away, nobody hurt
+{ const a = T('a', 2, -8), b = T('b', 0, -12), far = T('far', 40, 0), wall = T('wall', 0, -22); const w = new CollisionWorld(); w.addBox([-1, 0, -17], [1, 4, -16.5], 'cover');
+  const { sys, log } = mk([a, b, far, wall], w);
   sys.projs.push({ id: 1, kind: 'shockwave', ownerId: 'x', age: 0, resting: true, pos: [0, 0.12, -8], vel: [0, 0, 0] }); run(sys, 2);
-  const imp = Object.fromEntries(log.filter((l) => l[0] === 'imp').map((l) => [l[1], l[2]]));
-  ok(imp.a[0] > 5 && imp.a[1] > 2 && Math.abs(imp.a[2]) < 1, 'shockwave pushes a target east, and up'); ok(imp.b[2] < -5, 'target behind is pushed away (-z)');
-  ok(!imp.far && !log.some((l) => l[0] === 'dmg'), 'far targets unaffected; shockwave deals no damage'); }
+  const ps = Object.fromEntries(log.filter((l) => l[0] === 'push').map((l) => [l[1], l]));
+  ok(ps.a && ps.b && ps.a[3] === 10 && ps.a[4] === 32, 'targets within 18 m are shoved 10 m at 32 m/s (as strong as the vortex)');
+  ok(!ps.far && !ps.wall, 'out of range or behind cover: unaffected'); ok(!log.some((l) => l[0] === 'dmg'), 'no damage'); }
 // flash: only if looking at it
 { const look = T('look', 0, 0, { dir: [0, 0, -1] }), away = T('away', 1, 0, { dir: [0, 0, 1] }), far = T('far', 0, 80);
   const { sys, log } = mk([look, away, far]); sys.projs.push({ id: 1, kind: 'flash', ownerId: 'x', age: 0, resting: true, pos: [0, 1.4, -6], vel: [0, 0, 0] }); run(sys, 2);
@@ -61,8 +62,15 @@ const T = (id, x, z, extra = {}) => ({ id, pos: [x, 0, z], alive: true, dir: [0,
   ok(log.some((l) => l[0] === 'boom' && l[1] === 'incendiary'), 'incendiary ignites on first impact (no fuse wait)');
   const z = sys.zones[0]; ok(z && z.kind === 'fire', 'fire zone created');
   inside.pos[0] = z.pos[0]; inside.pos[2] = z.pos[2]; outside.pos[0] = z.pos[0] + 8; outside.pos[2] = z.pos[2];
-  run(sys, 2); const burns = log.filter((l) => l[0] === 'dmg' && l[1] === 'in'); ok(burns.length >= 3 && burns.every((b) => b[2] === 7 && b[4] === 'incendiary'), `standing in fire hurts (${burns.length} ticks)`);
+  run(sys, 2); const burns = log.filter((l) => l[0] === 'dmg' && l[1] === 'in'); ok(burns.length >= 3 && burns.every((b) => b[2] === 6 && b[4] === 'incendiary'), `standing in fire hurts (${burns.length} ticks)`);
   ok(!log.some((l) => l[0] === 'dmg' && l[1] === 'out'), 'outside the fire is safe'); run(sys, 6); ok(sys.zones.length === 0, 'fire burns out'); }
+// burning is a damage-over-time: it carries on after you step out of the fire, then stops
+{ const guy = T('g', 0, -10); const { sys, log } = mk([guy]); sys.throw('o', 'incendiary', [0, 1.6, 0], [0, -0.2, -1]); run(sys, 1.6);
+  const z = sys.zones[0]; guy.pos[0] = z.pos[0]; guy.pos[2] = z.pos[2]; run(sys, 1.5);
+  guy.pos[0] = z.pos[0] + 20; const n0 = log.filter((l) => l[0] === 'dmg').length; run(sys, 1.5);
+  const after = log.filter((l) => l[0] === 'dmg').length - n0; ok(after >= 2, `after leaving the fire you keep burning (${after} more ticks)`);
+  run(sys, 3); const n1 = log.filter((l) => l[0] === 'dmg').length; run(sys, 3); ok(log.filter((l) => l[0] === 'dmg').length === n1 && sys.burning.size === 0, 'the burning stops about 4 s after leaving');
+  const b2 = T('d', 0, -10); const m2 = mk([b2]); m2.sys.burning.set('d', { until: 99, next: 0, ownerId: 'o' }); b2.alive = false; run(m2.sys, 0.2); ok(m2.sys.burning.size === 0, 'death puts the fire out'); }
 ok(Object.keys(GRENADES).length === 6, 'six grenade kinds');
 // vortex: sucks players toward it; within 5 m they arrive on it, farther they only travel 5 m
 { const w = new CollisionWorld(); w.addBox([-1, 0, -18], [1, 4, -17.5], 'cover');

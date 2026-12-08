@@ -63,8 +63,9 @@ const GRENADE_NAMES = { bounce: 'Ricochet', vortex: 'Vortex Grenade', frag: 'Fra
 
 export class GameRoom {
   /** @param {{world:object, spawns:{x,y,z,yaw}[], mode?:'deathmatch'|'gungame', rng?:()=>number, dm?:object}} o */
-  constructor({ world, spawns, half = 37, mode = 'deathmatch', rng = Math.random, dm = {}, store = null }) {
-    this.store = store;           // ProfileStore (server-side saved profiles) or null
+  constructor({ world, spawns, half = 37, mode = 'deathmatch', rng = Math.random, dm = {}, store = null, party = null }) {
+    this.store = store;
+    this.party = party;           // private party code (or null for the public rooms). Private matches are unrated and give no stats.           // ProfileStore (server-side saved profiles) or null
     this.mode = mode; this.gg = mode === 'gungame'; this.cfg = { minPlayers: ROOM_MIN_PLAYERS, maxPlayers: ROOM_MAX_PLAYERS, joinWindow: 0, ...dm };
     this.world = world; this.spawns = spawns; this.rng = rng;
     this.dm = this._newRules();      // the shared rules object (Deathmatch or GunGame)
@@ -77,6 +78,7 @@ export class GameRoom {
       hooks: {
         damage: (id, amount, ownerId, kind) => this._blast(id, amount, ownerId, kind),
         impulse: (id, v) => { const q = this.players.get(id); if (q) { q.boostUntil = this.time + 1.6; q.send({ t: 'impulse', v: v.map((x) => +x.toFixed(2)) }); } },
+        push: (id, g, dist, speed) => { const q = this.players.get(id); if (q) { q.boostUntil = this.time + 1.6; q.send({ t: 'push', g: g.map((x) => +x.toFixed(2)), dist, speed }); } },
         pull: (id, g, max, speed) => { const q = this.players.get(id); if (q) { q.boostUntil = this.time + 1.6; q.send({ t: 'pull', g: g.map((x) => +x.toFixed(2)), max, speed }); } },
         flash: (id, sec) => this.players.get(id)?.send({ t: 'flash', s: sec }),
         boom: (b) => this._broadcast({ t: 'boom', kind: b.kind, pos: b.pos.map((x) => +x.toFixed(2)), radius: b.radius, duration: b.duration }),
@@ -89,19 +91,21 @@ export class GameRoom {
   get size() { return this.players.size; }
   _broadcast(obj, except = null) { for (const p of this.players.values()) if (p !== except) p.send(obj); }
 
+  _state(id) { const s = this.dm.getState(id); if (this.party) s.party = this.party; return s; }
+
   join(conn, info = {}) {
     if (this.players.size >= this.cfg.maxPlayers) { try { conn.send(JSON.stringify({ t: 'full', max: this.cfg.maxPlayers })); conn.close?.(1000); } catch {} return null; }
     const id = 'p' + this.nextId++;
     const key = this.store ? this.store.keyOf(info.token) : null;
     const saved = key ? this.store.ensure(key, { username: info.name, loadout: info.loadout })?.profile : null;
     const p = new ServerPlayer(id, cleanName(saved ? saved.username : info.name), cleanLoadout(saved ? saved.loadout : info.loadout), conn);
-    p.key = saved ? key : null;
+    p.key = saved && !this.party ? key : null;                  // party members keep their name, but nothing they do is rated or saved
     this.players.set(id, p);
     this.dm.addParticipant(id, p.name);
     const ph = this.dm.phase;
     if (ph === 'countdown' || (this.gg && ph === 'live')) this._spawn(p, this._randomSpawn());   // (re-assigned below if this player starts the round)
     else { const s = this._randomSpawn(); p.pos = [s.x, s.y, s.z]; p.alive = false; }   // waiting for players, or joined mid-round
-    p.send({ t: 'welcome', id, name: p.name, mode: this.mode, state: this.dm.getState(id), players: this._snapPlayers(), pickups: this.pickups.list() });
+    p.send({ t: 'welcome', id, name: p.name, mode: this.mode, state: this._state(id), players: this._snapPlayers(), pickups: this.pickups.list() });
     if (!this.gg && !p.alive && this.dm.phase === 'live') p.send({ t: 'spectate' });   // joined mid-round: watch until the next one
     this._flush();
     return p;
@@ -204,7 +208,7 @@ export class GameRoom {
     if (this.tickNo % 2 === 0 && this.players.size) {
       const players = this._snapPlayers();
       const gr = this.grenades.list().map((g) => ({ ...g, x: +g.x.toFixed(2), y: +g.y.toFixed(2), z: +g.z.toFixed(2) }));
-      for (const p of this.players.values()) p.send({ t: 'snap', state: this.dm.getState(p.id), players, gr });
+      for (const p of this.players.values()) p.send({ t: 'snap', state: this._state(p.id), players, gr });
     }
   }
 

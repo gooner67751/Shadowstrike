@@ -21,7 +21,7 @@ ok(!WEAPON_LIST.some((w) => w.id === 'lmg') && DEFAULT_LOADOUT.utility1 === 'kni
   let max = 0; for (let t = 0; t < 14; t += 1 / 60) { sys.update(1 / 60); if (sys.bullets[0]) max = Math.max(max, sys.bullets[0].bounces); }
   ok(max === 4, `it bounces 4 times (${max})`); ok(sys.bullets.length === 0, 'and then despawns'); }
 // life limit in open space
-{ const { sys } = mk(); sys.shoot('a', [0, 1.5, 0], [0, 0.02, -1], B); run(sys, 10); ok(sys.bullets.length <= 1, 'sanity'); run(sys, 4); ok(sys.bullets.length === 0, 'despawns after its time or by leaving the map'); }
+{ const { sys } = mk(); sys.shoot('a', [0, 1.5, 0], [0, 0.02, -1], B); run(sys, 10); ok(sys.bullets.length <= 1, 'sanity'); run(sys, 16); ok(sys.bullets.length === 0, 'despawns after its time or by leaving the map'); }
 // floor bounce
 { const { sys } = mk(); sys.shoot('a', [0, 1.5, 0], [0, -0.5, -1], B); run(sys, 0.5); ok(sys.bullets[0] && sys.bullets[0].vel[1] > 0 && sys.bullets[0].pos[1] >= 0, 'it bounces off the floor'); }
 // players: damage, headshot, owner immunity until a bounce
@@ -80,4 +80,9 @@ ok(!WEAPON_LIST.some((w) => w.id === 'lmg') && DEFAULT_LOADOUT.utility1 === 'kni
   ok(st.length === 3 && st.filter((b) => b.zone === 'head').length === 1, 'legs, torso and head boxes');
   ok(Math.max(...st.map((b) => b.max[2])) <= 0.15 + 1e-9, 'the body is only as deep as the model (0.3 m), not 0.44 m');
   ok(Math.abs(Math.max(...cr.map((b) => b.max[1])) - 1.15) < 1e-9, 'crouched height matches the squashed model'); }
+// ---- shockwave shove: 10 m straight away from the grenade
+{ const { PlayerController } = await import('../public/js/player/PlayerController.js');
+  const p = new PlayerController(new CollisionWorld()); p.pos = [0, 0, 0]; p.startShove([0, 0.9, 3], 10, 32);
+  for (let i = 0; i < 120 && p.grapple; i++) p.update(1 / 60, { forward: 0, strafe: 0, jump: false, yaw: 0 });
+  ok(Math.abs(-p.pos[2] - 10) < 0.5 && Math.abs(p.pos[0]) < 0.2, `shoved ~10 m directly away (${(-p.pos[2]).toFixed(2)} m)`); }
 console.log(`${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

@@ -133,6 +133,7 @@ try {
       },
       impulse: (id, v) => { if (id === 'me') player.addImpulse(v); },
       pull: (id, g, max, speed) => { if (id === 'me') player.startPull(g, max, speed); },
+      push: (id, g, dist, speed) => { if (id === 'me') player.startShove(g, dist, speed); },
       flash: (id, s) => { if (id === 'me') hud.blind(s); },
       boom: (b) => { gren.boom(b); sfx.boom(b.kind, 1 - Math.hypot(b.pos[0] - player.pos[0], b.pos[2] - player.pos[2]) / 45); },
     },
@@ -145,7 +146,7 @@ try {
   let dead = false, deathAt = 0, deathT = 0;
   const spec = new Spectator(), specTmp = new THREE.Vector3();
   const othersKnown = () => [...remote.map.keys()], othersAlive = () => [...remote.map.values()].filter((r) => r.d.alive).map((r) => r.id);
-  let specShown = null;
+  let specShown = null, specLmb = false, specRmb = false;
   /** Online deathmatch: a dead player follows their killer (then the killer's killer...) in a chase view. */
   function spectateCam() {
     if (!dead || !net || netMode !== 'deathmatch') { specShown = null; return; }
@@ -156,7 +157,7 @@ try {
     let dist = 3.4; const hit = arena.world.raycast(head, [back[0], 0.25, back[1]], dist); if (hit && hit.dist < dist) dist = Math.max(0.6, hit.dist - 0.3);
     gfx.camera.position.set(head[0] + back[0] * dist, head[1] + 0.25 * dist, head[2] + back[1] * dist);
     gfx.camera.lookAt(head[0], head[1] - 0.1, head[2]);
-    if (specShown !== spec.target) { specShown = spec.target; hud.setDead(true, 0, `Spectating ${r.d.nameText || 'a player'}`); }
+    if (specShown !== spec.target) { specShown = spec.target; hud.setDead(true, 0, `Spectating ${r.d.nameText || 'a player'}  -  click / E: next player, right click / Q: previous`); }
   }
   const view = { pitch: 0, yaw: 0, roll: 0, y: 0 };   // extra camera offsets (recoil is added on top)
   let flinchRoll = 0, flinchPitch = 0;
@@ -326,6 +327,29 @@ try {
     authPass.autocomplete = m === 'login' ? 'current-password' : 'new-password';
     $('auth-hint').textContent = m === 'login' ? 'Use the username and password you created.' : '3-16 letters, numbers or _  \u00b7  password 6+ characters. Your guest stats are kept.';
   }
+  // ---- Private party panel ----
+  const partyEl = $('party'), partyCode = $('party-code'), partyErr = $('party-error');
+  function showParty() { partyErr.textContent = ''; partyEl.classList.add('open'); document.exitPointerLock?.(); try { partyCode.focus(); } catch { /* ignore */ } }
+  function hideParty() { partyEl.classList.remove('open'); }
+  partyCode.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') $('party-join').click(); });
+  partyCode.addEventListener('keyup', (e) => e.stopPropagation());
+  $('party-open').addEventListener('click', (e) => { e.stopPropagation(); showParty(); });
+  $('party-close').addEventListener('click', hideParty);
+  const hostParty = (id) => { hideParty(); sfx.init(); pendingParty = 'new'; enterMatch(id, performance.now() / 1000); };
+  $('party-host-dm').addEventListener('click', () => hostParty('deathmatch'));
+  $('party-host-gg').addEventListener('click', () => hostParty('gungame'));
+  $('party-join').addEventListener('click', async () => {
+    const code = partyCode.value.trim().toUpperCase(); partyErr.textContent = '';
+    if (code.length !== 5) { partyErr.textContent = 'Codes are 5 characters.'; return; }
+    try {
+      const r = await fetch(`/api/party?code=${encodeURIComponent(code)}`);
+      if (r.status === 404) { partyErr.textContent = 'No party with that code.'; return; }
+      if (!r.ok) { partyErr.textContent = 'Too many tries. Wait a minute.'; return; }
+      const info = await r.json();
+      if (info.size >= info.max) { partyErr.textContent = 'That party is full.'; return; }
+      hideParty(); sfx.init(); pendingParty = code; enterMatch(info.mode, performance.now() / 1000);
+    } catch { partyErr.textContent = 'Could not reach the server.'; }
+  });
   function showAuth(m = 'login') { setAuthMode(m); authEl.classList.add('open'); document.exitPointerLock?.(); try { authUser.focus(); } catch { /* ignore */ } }
   function hideAuth() { authEl.classList.remove('open'); authPass.value = ''; }
   for (const el of [authUser, authPass]) { el.addEventListener('keydown', (e) => e.stopPropagation()); el.addEventListener('keyup', (e) => e.stopPropagation()); }
@@ -430,7 +454,9 @@ try {
     net = null; onlineState = null; netGen++; remote.clear(); remote.targets.length = 0; pickupVis.clear(); hud.setArmor(0); gren.clear(); grenadeSim.clear();
   }
 
+  let pendingParty = null;      // 'new' or a CODE while a private party is being hosted / joined
   function startOnline(now, which = 'deathmatch') {
+    const party = pendingParty; pendingParty = null;
     const gen = ++netGen;
     const offline = (why) => (which === 'gungame' ? startOfflineGg : startOfflineDm)(performance.now() / 1000, why);
     let n;
@@ -438,14 +464,18 @@ try {
     netMode = which;
     weapons.targets = remote.targets; dmFrozen = true;
     $('mode-label').textContent = `${MODES[which].name}  -  connecting to server...`;
-    n.connect({ mode: which, name: profile.username, loadout: profile.loadout, token: getToken() }).then((w) => {
+    n.connect({ mode: which, name: profile.username, loadout: profile.loadout, token: getToken(), ...(party ? { party } : {}) }).then((w) => {
       if (gen !== netGen || mode !== 'match') { n.close(); return; }
       net = n; onlineState = w.state; dmFrozen = w.state.phase === 'countdown' || w.state.phase === 'waiting';
-      $('mode-label').textContent = `${MODES[which].name}  -  ONLINE`;
+      $('mode-label').textContent = `${MODES[which].name}  -  ${party ? 'PARTY' : 'ONLINE'}${n.transport === 'http' ? ' (COMPAT MODE)' : ''}`;
+      if (n.transport === 'http') hud.toast('YOUR NETWORK BLOCKS WEBSOCKETS: USING COMPATIBILITY MODE (A BIT LAGGIER)', 4000);
       wireNet(n);
       remote.sync(w.state.phase === 'waiting' ? [] : w.players, n.id); pickupVis.sync(w.pickups || []);
     }).catch((e) => {
       if (gen !== netGen || mode !== 'match') return;
+      if (e && e.message === 'noparty') { enterLobby(); hud.toast('NO PARTY WITH THAT CODE (IT MAY HAVE ENDED)', 3500); return; }
+      if (e && e.message === 'busy') { enterLobby(); hud.toast('TOO MANY PARTIES RIGHT NOW. TRY AGAIN SOON', 3500); return; }
+      if (party) { enterLobby(); hud.toast('COULD NOT REACH THE SERVER FOR A PARTY', 3500); return; }
       if (e && e.message === 'full') { enterLobby(); hud.toast('THAT MATCH IS FULL (6 PLAYERS MAX)', 3000); return; }
       dmFrozen = false; offline('server unreachable');
     });
@@ -499,6 +529,7 @@ try {
     n.on('boom', (m) => { gren.boom(m); sfx.boom(m.kind, 1 - Math.hypot(m.pos[0] - player.pos[0], m.pos[2] - player.pos[2]) / 45); });
     n.on('impulse', (m) => player.addImpulse(m.v));
     n.on('pull', (m) => player.startPull(m.g, m.max, m.speed));
+    n.on('push', (m) => player.startShove(m.g, m.dist, m.speed));
     n.on('flash', (m) => hud.blind(m.s));
     n.on('snap', (m) => { gren.syncProjectiles(m.gr || []); onlineState = m.state; dmFrozen = m.state.phase === 'countdown' || m.state.phase === 'waiting'; remote.sync(m.state.phase === 'waiting' ? [] : m.players, n.id); });
     n.on('close', () => {
@@ -543,6 +574,7 @@ try {
       const m = input.consumeMouse();
       player.rotate(-m.dx * input.sensitivity, -m.dy * input.sensitivity * (settings.invertY ? -1 : 1));
       input.consumeWheel();
+      if (input.pressedThisFrame.has('KeyP')) { showParty(); }   // P: private party
       if (input.pressedThisFrame.has('KeyK')) { document.exitPointerLock?.(); settingsUI.open(); }   // K: settings
       const cmd = {
         forward: (input.isDown('KeyW') ? 1 : 0) - (input.isDown('KeyS') ? 1 : 0),
@@ -618,7 +650,7 @@ try {
   applySettings(settings);
   $('open-settings').addEventListener('click', (e) => { e.stopPropagation(); settingsUI.open(); });
   $('fullscreen').addEventListener('click', (e) => { e.stopPropagation(); toggleFullscreen(); });
-  document.addEventListener('fullscreenchange', () => { $('fullscreen').textContent = document.fullscreenElement ? 'EXIT FULLSCREEN (F11)' : 'FULLSCREEn (F11)'; });
+  document.addEventListener('fullscreenchange', () => { $('fullscreen').textContent = document.fullscreenElement ? 'EXIT FULLSCREEN (F11)' : 'FULLSCREEN (F11)'; });
   $('overlay').addEventListener('click', (e) => { if (e.target.id === 'overlay' && !settingsUI.isOpen()) { sfx.init(); input.requestLock(); } });
 
   // ---------------------------------------------------------------- dev tools (until the M3 loadout UI)
@@ -654,6 +686,14 @@ try {
         const rem = weapons.recoil.compensate(-m.dy * sens * (settings.invertY ? -1 : 1), -m.dx * sens);
         player.rotate(rem.dYaw, rem.dPitch);
       }
+
+      // ---- spectating: click / E / right arrow = next player alive, right click / Q / left arrow = previous ----
+      if (dead && net && netMode === 'deathmatch') {
+        const l = input.mouseButtons.has(0), r = input.mouseButtons.has(2);
+        const next = (l && !specLmb) || input.wasPressed('KeyE') || input.wasPressed('ArrowRight'), prev = (r && !specRmb) || input.wasPressed('KeyQ') || input.wasPressed('ArrowLeft');
+        specLmb = l; specRmb = r;
+        if (next !== prev) { spec.cycle(next ? 1 : -1, net.id, othersAlive()); specShown = null; }
+      } else { specLmb = input.mouseButtons.has(0); specRmb = input.mouseButtons.has(2); }
 
       // ---- dev keys ----
       if (!dm && !gg && !net) {

@@ -21,6 +21,14 @@ export class Spectator {
     if (this.target === null || !k.has(this.target)) this.target = this._anyAlive(alive, myId);
   }
 
+  /** Switch to the next (dir = 1) or previous (dir = -1) player who is alive. */
+  cycle(dir, myId, alive) {
+    const list = [...alive].filter((id) => id !== myId).sort();
+    if (!list.length) return;
+    const i = list.indexOf(this.target);
+    this.target = list[i < 0 ? (dir > 0 ? 0 : list.length - 1) : (i + dir + list.length) % list.length];
+  }
+
   _valid(id, myId, known) { return !!id && id !== myId && new Set(known).has(id); }
   _anyAlive(alive, myId, except = null) { for (const id of alive) if (id !== myId && id !== except) return id; return null; }
 }

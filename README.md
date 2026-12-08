@@ -41,7 +41,10 @@ Open the page, click PLAY, walk around the lobby. Portals start Deathmatch, Gun 
 
 ## Grappling Hook and Ricochet
 - **Grappling Hook** is a *primary* choice (it replaced the LMG). Fire at anything up to 60 m away (walls, floor, players, thrown grenades) and be pulled to that point; 2.3 s cooldown. It does no damage, so a player who picks it has no gun in slot 1.
-- **Ricochet** is a *secondary* gun: fully automatic (700 RPM) very slow glowing bullets (10 m/s, 24 damage, x1.5 head) that bounce off walls and the floor. A bullet disappears after 4 bounces or 12 s. Your own bullet can hit you once it has bounced. Simulated by the server online (same code offline in `shared/projectiles.js`).
+- **Ricochet** is a *secondary* gun: fully automatic (700 RPM) very slow glowing bullets (10 m/s, 24 damage, x1.5 head) that bounce off walls and the floor. A bullet disappears after 4 bounces or 24 s. Your own bullet can hit you once it has bounced. Simulated by the server online (same code offline in `shared/projectiles.js`).
+
+## Networks that block WebSockets (school wifi)
+The client tries a WebSocket first. If it can't open within 3 s, it switches to a fallback that carries the same messages over plain HTTPS requests (`server/httpTransport.js`: POST `/rt/send` batches up, a long-poll GET `/rt/poll` down). Online play then works on most school networks, a little laggier (a "COMPAT MODE" notice shows). It can't help if the whole site is blocked.
 
 ## Hitboxes
 - Players have three boxes that follow the model: legs, torso with arms, and the head's bounding cube (head shots count extra). Crouching squashes them like the model.
@@ -54,12 +57,12 @@ Chosen at the loadout station (new profiles start with Knife + Frag Grenade). Pr
 |---|---|---|
 | 3 | Med Kit | Restores 60 HP over 4 s; one per life; can't be used at full health |
 | 3 | Knife | 55 damage, about 2.4 m reach, blocked by walls |
-| 3 | Shockwave Grenade | Pulse that knocks players back (including you) |
-| 3 | Vortex Grenade | A reversed shockwave: after 1.8 s it reels in every player within 18 m (line of sight needed, you included). Within 10 m you are pulled right onto it; farther away you are pulled 10 m closer, so you end up farther from it the farther away you were |
+| 3 | Shockwave Grenade | The vortex, reversed: after 1.6 s it shoves every player within 18 m (line of sight needed, you included) 10 m straight away from it |
+| 3 | Vortex Grenade | The Shockwave's opposite: after 1.8 s it reels in every player within 18 m (line of sight needed, you included). Within 10 m you are pulled right onto it; farther away you are pulled 10 m closer, so you end up farther from it the farther away you were |
 | 4 | Frag Grenade | Fuse 2.4 s, then 1200 rays burst out in all directions (9 m). Every ray that hits you adds 4.5 damage (max 320, half to yourself), so close = huge damage, far = little, and walls block rays |
 | 4 | Smoke Grenade | Cloud for 9 s |
 | 4 | Flash Grenade | Blinds anyone facing it, up to 3.5 s (including you) |
-| 4 | Incendiary Grenade | Bursts into flames on impact: 14 damage per second for 6 s in a 3.2 m circle |
+| 4 | Incendiary Grenade | Bursts into flames on impact (3.2 m circle, 6 s). Standing in it sets you alight: 12 damage per second, which keeps burning for 4 s after you leave the fire |
 
 Grenades are one per life. Online the server simulates them (`shared/projectiles.js`) and tells every client; offline modes run the same code locally.
 
@@ -98,3 +101,7 @@ tools/    tests and arena checks (run all with npm test)
 
 ## Lobby
 Everyone in the lobby can see each other (name tag, position, crouch). The lobby is a small social room on the server (`server/LobbyRoom.js`); it never affects a match. If the server can't be reached the lobby is just empty.
+
+## Private parties
+
+Press **P** in the lobby (or the PRIVATE PARTY button on the menu) to host a Deathmatch or Gun Game party. The server makes a 5-character code (shown on the waiting screen) and friends enter it under JOIN WITH CODE; the code decides the mode. Parties use the normal rules (3 to start, 15 s join window, 6 max), are **unrated and give no stats**, and are deleted 30 s after the last player leaves. Server limit: 30 parties at once; code lookups are rate-limited per IP. Parties live in memory, so a server restart ends them.

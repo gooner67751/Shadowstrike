@@ -5,11 +5,11 @@
 
 export const GRENADES = {
   frag:       { name: 'Frag Grenade',       fuse: 2.4, radius: 9,   rays: 1200, perRay: 4.5, maxDamage: 320, selfMult: 0.5, color: 0x5a7d3a },
-  shockwave:  { name: 'Shockwave Grenade',  fuse: 1.6, radius: 8,   knock: 14, up: 6.5, color: 0x4cc9f0 },
+  shockwave:  { name: 'Shockwave Grenade',  fuse: 1.6, radius: 18,  shove: 10, speed: 32, color: 0x4cc9f0 },       // the vortex, reversed
   vortex:     { name: 'Vortex Grenade',     fuse: 1.8, radius: 18,  pull: 10, speed: 32, color: 0x9b5de5 },
   smoke:      { name: 'Smoke Grenade',      fuse: 1.2, radius: 4.5, duration: 9, color: 0x9aa3b2 },
   flash:      { name: 'Flash Grenade',      fuse: 1.3, radius: 30,  maxBlind: 3.5, color: 0xf2f2f2 },
-  incendiary: { name: 'Incendiary Grenade', fuse: 3.0, radius: 3.2, duration: 6, dps: 14, tick: 0.5, onImpact: true, color: 0xff7a1a },
+  incendiary: { name: 'Incendiary Grenade', fuse: 3.0, radius: 3.2, duration: 6, dps: 12, tick: 0.5, burn: 4, onImpact: true, color: 0xff7a1a },   // standing in the fire sets you alight: you keep burning for `burn` s after leaving it
 };
 
 import { rayAABB, playerHitboxes } from './combat.js';
@@ -33,7 +33,7 @@ export class GrenadeSystem {
    */
   constructor({ world, getTargets, hooks = {} }) {
     this.world = world; this.getTargets = getTargets; this.hooks = hooks;
-    this.projs = []; this.zones = []; this.bullets = []; this.nextId = 1; this.time = 0;
+    this.projs = []; this.zones = []; this.bullets = []; this.burning = new Map(); this.nextId = 1; this.time = 0;
   }
 
   /** Throw a grenade from `origin` along unit vector `dir`. Returns its id. */
@@ -165,14 +165,13 @@ export class GrenadeSystem {
         this.hooks.damage?.(t.id, Math.max(1, Math.round(dmg)), p.ownerId, p.kind);
       }
     } else if (p.kind === 'shockwave') {
+      // The vortex, reversed: everyone in range (and in line of sight) is shoved `shove` metres straight away from the grenade.
+      const g = [pos[0], pos[1] + 0.9, pos[2]];
       for (const t of targets) {
         if (!t.alive) continue;
-        const c = [t.pos[0], t.pos[1] + 1.0, t.pos[2]], v = sub(c, pos), d = len(v);
-        if (d > def.radius || !this._clear(pos, c)) continue;
-        let hx = v[0], hz = v[2]; const hl = Math.hypot(hx, hz);
-        if (hl < 0.05) { hx = 1; hz = 0; } else { hx /= hl; hz /= hl; }
-        const f = 1 - 0.6 * (d / def.radius);
-        this.hooks.impulse?.(t.id, [hx * def.knock * f, def.up * f, hz * def.knock * f]);
+        const c = [t.pos[0], t.pos[1] + 1.0, t.pos[2]];
+        if (len(sub(c, g)) > def.radius || !this._clear(pos, c)) continue;
+        this.hooks.push?.(t.id, g, def.shove, def.speed);
       }
     } else if (p.kind === 'vortex') {
       // Reversed shockwave: everyone in range (and in line of sight) is reeled toward the grenade. The host works out
@@ -203,16 +202,26 @@ export class GrenadeSystem {
   }
 
   _zones(dt) {
+    const def = GRENADES.incendiary;
     for (const z of [...this.zones]) {
       if (this.time >= z.until) { this.zones.splice(this.zones.indexOf(z), 1); continue; }
-      if (z.kind !== 'fire' || this.time < z.next) continue;
-      const def = GRENADES.incendiary;
-      z.next += def.tick;
-      for (const t of this.getTargets()) {
+      if (z.kind !== 'fire') continue;
+      for (const t of this.getTargets()) {                       // standing in the fire (re)lights you
         if (!t.alive) continue;
         if (Math.hypot(t.pos[0] - z.pos[0], t.pos[2] - z.pos[2]) <= z.radius && Math.abs(t.pos[1] - z.pos[1]) < 1.8) {
-          this.hooks.damage?.(t.id, Math.round(def.dps * def.tick), z.ownerId, 'incendiary');
+          const b = this.burning.get(t.id);
+          if (b) { b.until = this.time + def.burn; b.ownerId = z.ownerId; }
+          else this.burning.set(t.id, { until: this.time + def.burn, next: this.time + def.tick, ownerId: z.ownerId });
         }
+      }
+    }
+    // damage over time: every `tick` s while burning, which carries on for `burn` s after leaving the fire
+    if (this.burning.size) {
+      const alive = new Set(this.getTargets().filter((t) => t.alive).map((t) => t.id));
+      for (const [id, b] of [...this.burning]) {
+        if (!alive.has(id)) { this.burning.delete(id); continue; }
+        while (this.time >= b.next && b.next <= b.until + def.tick) { b.next += def.tick; this.hooks.damage?.(id, Math.round(def.dps * def.tick), b.ownerId, 'incendiary'); }
+        if (this.time >= b.until && this.time >= b.next - def.tick) this.burning.delete(id);
       }
     }
   }
@@ -240,5 +249,5 @@ export class GrenadeSystem {
     return [...this.projs.map((p) => ({ id: p.id, k: p.kind, x: p.pos[0], y: p.pos[1], z: p.pos[2] })),
       ...this.bullets.map((p) => ({ id: 'b' + p.id, k: 'bullet', x: p.pos[0], y: p.pos[1], z: p.pos[2], vx: +p.vel[0].toFixed(1), vy: +p.vel[1].toFixed(1), vz: +p.vel[2].toFixed(1) }))];
   }
-  clear() { this.projs.length = 0; this.zones.length = 0; this.bullets.length = 0; }
+  clear() { this.projs.length = 0; this.zones.length = 0; this.bullets.length = 0; this.burning.clear(); }
 }

@@ -10,4 +10,10 @@ s.start('a', 'me', known, ['a']); s.onElimination({ victimId: 'a', killerId: 'me
 s.start(null, 'me', known, ['c']); ok(s.target === 'c', 'no killer (fall): watch someone alive');
 s.start('b', 'me', known, ['b']); s.ensure('me', ['a', 'c'], ['c']); ok(s.target === 'c', 'if the watched player leaves, pick another');
 s.reset(); ok(s.target === null, 'reset clears it');
+// toggling between the players who are alive
+s.target = 'a'; s.cycle(1, 'me', ['d', 'a', 'c']); ok(s.target === 'c', 'next alive player (sorted a, c, d)');
+s.cycle(1, 'me', ['d', 'a', 'c']); ok(s.target === 'd', 'next again'); s.cycle(1, 'me', ['d', 'a', 'c']); ok(s.target === 'a', 'wraps around');
+s.cycle(-1, 'me', ['d', 'a', 'c']); ok(s.target === 'd', 'previous wraps backwards');
+s.target = 'dead1'; s.cycle(1, 'me', ['b', 'c']); ok(s.target === 'b', 'from a dead/unknown target it starts at the first alive player');
+s.cycle(1, 'me', ['me']); ok(s.target === 'b', 'nobody else alive: stays put');
 console.log(`${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
