@@ -15,11 +15,16 @@ ok(!WEAPON_LIST.some((w) => w.id === 'lmg') && DEFAULT_LOADOUT.utility1 === 'kni
   sys.shoot('a', [0, 1.5, 0], [0, 0, -1], B); run(sys, 0.1);
   const b = sys.bullets[0]; ok(b && b.vel[2] < -8, 'the bullet flies at ~10 m/s');
   run(sys, 1.5); ok(sys.bullets.length === 1 && sys.bullets[0].vel[2] > 8 && sys.bullets[0].bounces >= 1, 'it bounces straight back off a wall'); }
-// 4 bounces then gone: two parallel walls
+// bounces never run out: between two parallel walls it keeps bouncing until its lifetime ends
 { const w = new CollisionWorld(); w.addBox([-5, 0, -9], [5, 6, -8], 'wall'); w.addBox([-5, 0, 8], [5, 6, 9], 'wall'); const { sys } = mk([], w);
   sys.shoot('a', [0, 1.5, 0], [0, 0, -1], B);
   let max = 0; for (let t = 0; t < 14; t += 1 / 60) { sys.update(1 / 60); if (sys.bullets[0]) max = Math.max(max, sys.bullets[0].bounces); }
-  ok(max === 4, `it bounces 4 times (${max})`); ok(sys.bullets.length === 0, 'and then despawns'); }
+  ok(max > 8, `it keeps bouncing (${max} bounces so far)`); ok(sys.bullets.length === 1, 'and is still flying'); for (let t = 0; t < 12; t += 1 / 60) sys.update(1 / 60); ok(sys.bullets.length === 0, 'it despawns when its lifetime is over'); }
+// never leaves the arena: with the outer bounds it reflects off the edge and the ceiling
+{ const w = new CollisionWorld(); w.bounds = { half: 27, ceil: 28 }; const { sys } = mk([], w);
+  sys.shoot('a', [0, 20, 0], [0.6, 0.5, 0.6], { ...B, life: 20 }); let out = false;
+  for (let t = 0; t < 19; t += 1 / 60) { sys.update(1 / 60); const b = sys.bullets[0]; if (b && (Math.abs(b.pos[0]) > 27.01 || Math.abs(b.pos[2]) > 27.01 || b.pos[1] > 28.01 || b.pos[1] < -0.01)) out = true; }
+  ok(!out && sys.bullets.length === 1, 'a bullet in open space stays inside the arena until its life ends'); }
 // life limit in open space
 { const { sys } = mk(); sys.shoot('a', [0, 1.5, 0], [0, 0.02, -1], B); run(sys, 10); ok(sys.bullets.length <= 1, 'sanity'); run(sys, 16); ok(sys.bullets.length === 0, 'despawns after its time or by leaving the map'); }
 // floor bounce

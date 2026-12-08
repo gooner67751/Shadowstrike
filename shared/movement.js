@@ -4,7 +4,7 @@
 
 export const MV = {
   halfW: 0.3, hStand: 1.8, hCrouch: 1.15,
-  maxSpeed: 10.5,         // sprint is 8.2 m/s; the margin covers weapon speed bonuses and network jitter
+  maxSpeed: 10.5,         // walking is 5.5 m/s; the margin covers weapon speed bonuses and network jitter (dashes use the boost limit)
   maxSpeedBoost: 32,      // while the SERVER knows you are being flung (grappling hook, shockwave)
   maxSpeedCrouch: 6.5,    // crouch walk is 2.8 m/s
   jumpSpeed: 8.0, gravity: 24,
@@ -48,6 +48,10 @@ export class MoveValidator {
     const budget = Math.min(limit * 0.4 + 0.5, this.budget + limit * dt);
     const dist = Math.hypot(next[0] - prev[0], next[2] - prev[2]);
     if (dist > budget + 1e-6) return { ok: false, reason: 'speed' };
+
+    // 1b. never outside the arena (a grappling hook could once carry you onto the top of the outer wall)
+    const bd = this.world.bounds;
+    if (bd && (Math.abs(next[0]) > bd.half - MV.halfW + 0.1 || Math.abs(next[2]) > bd.half - MV.halfW + 0.1 || next[1] > bd.ceil)) return { ok: false, reason: 'bounds' };
 
     // 2. never inside a wall, and not through one between two messages (sweep at the higher of the two feet heights,
     //    which allows the client's instant step-ups and drops)

@@ -10,6 +10,8 @@ export class CollisionWorld {
     this.boxes = [];
     /** @type {{x0:number,x1:number,z0:number,z1:number,axis:number,sign:number,low:number,len:number,y0:number,rise:number}[]} */
     this.ramps = [];
+    /** Playing-area limits { half, ceil } (the arena): nobody (and no bullet) may be outside them. null = no limit. */
+    this.bounds = null;
   }
 
   /**

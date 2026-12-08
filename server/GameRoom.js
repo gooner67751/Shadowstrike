@@ -10,11 +10,12 @@ import { getWeapon, validForSlot, isPlayableUtility, DEFAULT_LOADOUT } from '../
 import { normalize, fireRays, spreadFor, resolveShot, damageFor, playerHitboxes, grappleHit } from '../shared/combat.js';
 import { rateMatch, placesFromStandings } from '../shared/rating.js';
 import { MoveValidator } from '../shared/movement.js';
-import { GrenadeSystem } from '../shared/projectiles.js';
+import { GrenadeSystem, THROW_CHARGE } from '../shared/projectiles.js';
 import { Pickups, findPickupSpots, evadeChance, PICKUPS, MAX_HP } from '../shared/pickups.js';
 
 const lerp = (a, b, t) => a + (b - a) * t;
 const num = (v, lo, hi) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : null);
+const DASH_COOLDOWN = 1.2;   // the client's is 1.5 s; this absorbs lag
 export const MAX_SPEED = 9.5;        // m/s: a little above sprint speed, absorbs jitter and jumps
 export const ROOM_MIN_PLAYERS = 3;   // a match needs three players
 export const ROOM_MAX_PLAYERS = 6;   // and holds six
@@ -91,6 +92,10 @@ export class GameRoom {
   get size() { return this.players.size; }
   _broadcast(obj, except = null) { for (const p of this.players.values()) if (p !== except) p.send(obj); }
 
+  /** Players can move and shoot while the round is live, and also while waiting for players (free roam: nothing counts). */
+  _playing() { return this.dm.phase === 'live' || this.dm.phase === 'waiting'; }
+  get _roam() { return this.dm.phase === 'waiting'; }
+
   _state(id) { const s = this.dm.getState(id); if (this.party) s.party = this.party; return s; }
 
   join(conn, info = {}) {
@@ -103,9 +108,10 @@ export class GameRoom {
     this.players.set(id, p);
     this.dm.addParticipant(id, p.name);
     const ph = this.dm.phase;
-    if (ph === 'countdown' || (this.gg && ph === 'live')) this._spawn(p, this._randomSpawn());   // (re-assigned below if this player starts the round)
-    else { const s = this._randomSpawn(); p.pos = [s.x, s.y, s.z]; p.alive = false; }   // waiting for players, or joined mid-round
+    const spawnNow = ph === 'waiting' || ph === 'countdown' || (this.gg && ph === 'live');   // waiting = free roam in the arena
+    const s0 = this._randomSpawn(); p.pos = [s0.x, s0.y, s0.z]; p.alive = false;
     p.send({ t: 'welcome', id, name: p.name, mode: this.mode, state: this._state(id), players: this._snapPlayers(), pickups: this.pickups.list() });
+    if (spawnNow) this._spawn(p, s0);                          // (after the welcome, so the client is ready for the 'spawn' message)
     if (!this.gg && !p.alive && this.dm.phase === 'live') p.send({ t: 'spectate' });   // joined mid-round: watch until the next one
     this._flush();
     return p;
@@ -148,7 +154,7 @@ export class GameRoom {
     const ws = (id) => (id && (id === lo.primary || id === lo.secondary || isPlayableUtility(id)) ? new WeaponState(getWeapon(id)) : null);
     p.slots = { 1: ws(lo.primary), 2: ws(lo.secondary), 3: ws(lo.utility1), 4: ws(lo.utility2) };
     p.heal = null;
-    p.slot = 1; p.slots[1].equip(this.time);
+    p.slot = 1; p.slots[1].equip(this.time); p.charging = false; p.charge = 0;
     p.in.trig = false; p.in.reload = false; p.in.want = 0;
     p.send({ t: 'armor', n: 0 });
     p.send({ t: 'spawn', x: s.x, y: s.y, z: s.z, yaw: s.yaw, loadout: lo });
@@ -176,11 +182,12 @@ export class GameRoom {
       if (l > 0.5 && l < 1.5) p.in.dir = m.dir.map((v) => v / l);
     }
     p.in.trig = !!m.trig; p.in.ads = !!m.ads;
+    if (m.dash && this.time >= (p.dashReadyAt || 0)) { p.dashReadyAt = this.time + DASH_COOLDOWN; p.boostUntil = Math.max(p.boostUntil, this.time + 0.5); }   // a dash: allow the fast move
     if (m.reload) p.in.reload = true;
     const w = num(m.slot, 0, 4); if (w) p.in.want = Math.round(w);
 
     // movement is client-side (smooth to play) but fully validated here: speed, walls, flying (shared/movement.js)
-    if (!p.alive || this.dm.phase !== 'live') { p.lastInAt = this.time; return; }
+    if (!p.alive || !this._playing()) { p.lastInAt = this.time; return; }
     const dt = Math.min(0.25, Math.max(0, this.time - p.lastInAt)); p.lastInAt = this.time;
     const prev = p.pos;
     const res = p.mv.check([x, y, z], dt, p.crouch, this.time < p.boostUntil);
@@ -197,10 +204,10 @@ export class GameRoom {
     this.time += dt; this.tickNo++;
     if (this.store) for (const p of this.players.values()) { p.playAcc += dt; if (p.playAcc >= 10) { this._stat(p, { playtime: p.playAcc }); p.playAcc = 0; } }
     this._flushWith(this.dm.update(dt));
-    if (this.dm.phase === 'live') {
+    if (this._playing()) {
       for (const p of this.players.values()) {
         if (p.alive) { this._stepHeal(p, dt); this._stepWeapons(p, dt); }
-        else if (this.gg && this.time >= p.respawnAt) this._spawn(p, this._randomSpawn());   // Gun Game: back after a few seconds
+        else if ((this.gg || this._roam) && this.time >= p.respawnAt) this._spawn(p, this._randomSpawn());   // Gun Game: back after a few seconds
       }
       this._stepPickups();
       this.grenades.update(dt, this.time);
@@ -260,7 +267,7 @@ export class GameRoom {
   _stepWeapons(p, dt) {
     const now = this.time;
     if (p.in.want && p.in.want !== p.slot && p.slots[p.in.want]) {
-      p.slots[p.slot].cancelReload(); p.slot = p.in.want; p.adsT = 0; p.bloom = 0; p.slots[p.slot].equip(now);
+      p.slots[p.slot].cancelReload(); p.charging = false; p.charge = 0; p.slot = p.in.want; p.adsT = 0; p.bloom = 0; p.slots[p.slot].equip(now);
     }
     p.in.want = 0;
     const ws = p.slots[p.slot];
@@ -268,6 +275,17 @@ export class GameRoom {
     if (p.in.reload) { ws.startReload(now); p.in.reload = false; }
     const tgt = p.in.ads && ws.canAds ? 1 : 0, step = dt / Math.max(0.01, ws.def.ads.time);
     p.adsT = tgt > p.adsT ? Math.min(tgt, p.adsT + step) : Math.max(tgt, p.adsT - step);
+    if (ws.def.grenade && (p.charging || (p.in.trig && ws.mag > 0 && ws.state === 'idle'))) {
+      // grenades: hold to charge the throw, release to throw (the power is measured here, so it can't be faked)
+      if (p.in.trig && ws.mag > 0) { p.charging = true; p.charge = Math.min(THROW_CHARGE, (p.charge || 0) + dt); }
+      else {
+        const power = Math.min(1, (p.charge || 0) / THROW_CHARGE); p.charging = false; p.charge = 0;
+        const g = ws.pollFire(now, true); ws.pollFire(now, false);
+        for (const t of g.shots) { if (!p.alive || ws !== p.slots[p.slot]) break; this._fire(p, ws, power); }
+      }
+      p.bloom = Math.max(0, p.bloom - ws.def.spread.recover * dt);
+      return;
+    }
     const pf = ws.pollFire(now, p.in.trig);
     if (pf.dry) ws.startReload(now);
     for (const t of pf.shots) { if (!p.alive || ws !== p.slots[p.slot]) break; this._fire(p, ws); }
@@ -275,7 +293,7 @@ export class GameRoom {
     p.bloom = Math.max(0, p.bloom - ws.def.spread.recover * dt);
   }
 
-  _fire(p, ws) {
+  _fire(p, ws, power = 0.4) {
     const def = ws.def;
     if (def.heal) {                                     // Med Kit
       if (p.hp >= MAX_HP || p.heal) { ws.mag = Math.min(def.mag, ws.mag + 1); return; }   // nothing to heal: keep the charge
@@ -283,7 +301,7 @@ export class GameRoom {
       return;
     }
     const origin = [p.pos[0], p.pos[1] + p.eye, p.pos[2]];
-    if (def.grenade) { this.grenades.throw(p.id, def.grenade.kind, origin, normalize(p.in.dir)); return; }       // the grenade simulation does the rest
+    if (def.grenade) { this.grenades.throw(p.id, def.grenade.kind, origin, normalize(p.in.dir), power); return; }       // the grenade simulation does the rest
     if (def.grapple) {                                  // Grappling hook: if the hook finds a surface, the server allows a fast pull for a while
       const g = grappleHit(this.world, [...this.players.values()].filter((t) => t !== p && t.alive), this.grenades.list(), origin, normalize(p.in.dir), def.grapple.range, p);
       if (g) p.boostUntil = this.time + Math.min(def.grapple.maxTime, g.dist / def.grapple.speed + 0.5);
@@ -298,6 +316,7 @@ export class GameRoom {
       return;
     }
     const targets = [...this.players.values()].filter((t) => t !== p && t.alive);
+    const roam = this._roam;
     p.bloom = Math.min(def.spread.max, p.bloom + def.spread.perShot);
     const per = new Map(), ends = [];
     for (const d of dirs) {
@@ -318,10 +337,10 @@ export class GameRoom {
     for (const [target, a] of per) {
       const res = target.takeDamage(a.damage);
       if (res.dealt <= 0) continue;
-      this._stat(p, { damage: res.dealt }, true);
+      if (!roam) this._stat(p, { damage: res.dealt }, true);
       target.send({ t: 'hp', hp: Math.ceil(res.hp), from: p.id, head: a.head, ev: a.evaded || 0 });
       p.send({ t: 'hit', victim: target.id, damage: res.dealt, evaded: a.evaded || 0, head: a.head, killed: res.killed, point: a.point.map((v) => +v.toFixed(2)) });
-      if (res.killed) { target.respawnAt = this.time + GG_RESPAWN; this.dm.recordKill(p.id, target.id, { weapon: def.name, headshot: a.head }); }
+      if (res.killed) { target.respawnAt = this.time + GG_RESPAWN; if (!roam) this.dm.recordKill(p.id, target.id, { weapon: def.name, headshot: a.head }); }   // free roam: no score
     }
     this._flush();
   }
@@ -329,14 +348,15 @@ export class GameRoom {
   /** Explosion / fire damage (grenades). Same bookkeeping as a bullet kill. */
   _blast(victimId, amount, ownerId, kind) {
     const target = this.players.get(victimId), owner = this.players.get(ownerId);
-    if (!target || !target.alive || this.dm.phase !== 'live') return;
+    if (!target || !target.alive || !this._playing()) return;
+    const roam = this._roam;
     const res = target.takeDamage(amount);
     if (res.dealt <= 0) return;
     const name = GRENADE_NAMES[kind] || kind;
-    if (owner && owner !== target) this._stat(owner, { damage: res.dealt }, true);
+    if (owner && owner !== target && !roam) this._stat(owner, { damage: res.dealt }, true);
     target.send({ t: 'hp', hp: Math.ceil(res.hp), from: ownerId, head: false, ev: 0 });
     if (owner && owner !== target) owner.send({ t: 'hit', victim: victimId, damage: res.dealt, evaded: 0, head: false, killed: res.killed, point: target.pos.map((v, i) => +(v + (i === 1 ? 1 : 0)).toFixed(2)) });
-    if (res.killed) { target.respawnAt = this.time + GG_RESPAWN; this.dm.recordKill(ownerId, victimId, { weapon: name, headshot: false }); this._flush(); }
+    if (res.killed) { target.respawnAt = this.time + GG_RESPAWN; if (!roam) { this.dm.recordKill(ownerId, victimId, { weapon: name, headshot: false }); this._flush(); } }
   }
 
   /** Add to a player's saved stats and tell them their new totals. */

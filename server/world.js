@@ -7,5 +7,6 @@ export function loadArena() {
   const world = new CollisionWorld();
   world.boxes = data.boxes;
   world.ramps = data.ramps;
+  world.bounds = { half: data.half, ceil: 28 };
   return { world, spawns: data.dmSpawns, half: data.half };
 }

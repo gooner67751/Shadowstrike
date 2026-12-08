@@ -5,6 +5,7 @@
 import { WeaponState } from '../../../shared/weaponState.js';
 import { getWeapon, isPlayableUtility, DEFAULT_LOADOUT } from '../../../shared/weapons.js';
 import { fireRays, spreadFor, resolveShot, damageFor } from '../../../shared/combat.js';
+import { THROW_CHARGE } from '../../../shared/projectiles.js';
 import { Recoil } from './Recoil.js';
 
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -69,7 +70,7 @@ export class WeaponManager {
 
   switchTo(slot, now) {
     if (slot === this.slot || !this.slots[slot]) return false;
-    this.current?.cancelReload();
+    this.current?.cancelReload(); this.charging = false; this.charge = 0;
     this.lastSlot = this.slot;
     this.slot = slot;
     this.adsT = 0;
@@ -129,8 +130,20 @@ export class WeaponManager {
     const step = dt / Math.max(0.01, ws.def.ads.time);
     this.adsT = target > this.adsT ? Math.min(target, this.adsT + step) : Math.max(target, this.adsT - step);
 
+    // --- grenades: hold the button to charge the throw (power bar), release to throw ---
+    const trig = !!intent.trigger && !ps.dead;
+    if (ws.def.grenade && (this.charging || (trig && ws.mag > 0 && ws.state === 'idle'))) {
+      if (trig && ws.mag > 0 && !ps.dead) { this.charging = true; this.charge = Math.min(1, (this.charge || 0) + dt / THROW_CHARGE); }
+      else {
+        const power = this.charge || 0; this.charging = false; this.charge = 0;
+        if (!ps.dead) { const g = ws.pollFire(now, true); ws.pollFire(now, false); for (const t of g.shots) this._fire(ws, t, aim, ps, power); }
+      }
+      this.recoil.update(dt, ws.def); this.bloom = Math.max(0, this.bloom - ws.def.spread.recover * dt);
+      return;
+    }
+
     // --- shooting ---
-    const pf = ws.pollFire(now, !!intent.trigger && !ps.dead);
+    const pf = ws.pollFire(now, trig);
     if (pf.dry) {
       this.hooks.onEmpty?.(ws.def);
       if (ws.startReload(now)) this._reloadStarted(ws);
@@ -150,14 +163,14 @@ export class WeaponManager {
 
   _statsFor(id) { return this.weaponStats[id] || (this.weaponStats[id] = blankStats()); }
 
-  _fire(ws, t, aim, ps) {
+  _fire(ws, t, aim, ps, power = 0.4) {
     const def = ws.def;
     if (def.heal) {                                   // Med Kit: use it (only when hurt, otherwise keep the charge)
       if (!ps.hurt) { ws.mag = Math.min(def.mag, ws.mag + 1); return; }
       this.hooks.onHeal?.(def);
       return;
     }
-    if (def.grenade) { this.hooks.onThrow?.({ def, kind: def.grenade.kind, origin: aim.origin, dir: aim.dir }); return; }
+    if (def.grenade) { this.hooks.onThrow?.({ def, kind: def.grenade.kind, origin: aim.origin, dir: aim.dir, power }); return; }
     if (def.grapple) { this.hooks.onGrapple?.({ def, origin: aim.origin, dir: aim.dir }); return; }
     const dirs = fireRays(def, aim.dir, spreadFor(def, { ads: this.adsT, bloom: this.bloom, speedRatio: ps.speedRatio || 0, onGround: ps.onGround !== false, crouching: !!ps.crouching }), this.rng);
     if (def.bounce) {                                 // Ricochet: the bullet itself is simulated by main.js (offline) or the server (online)

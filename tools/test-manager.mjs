@@ -132,7 +132,7 @@ const aimAt = (y = 1.0) => ({ origin: [0, y, 0], dir: [0, 0, -1] });
   let t = run(m, 0, 0.8, { ...idleIntent, ads: true }, aimAt(1.0));
   run(m, t, 0.05, { ...idleIntent, ads: true, trigger: true }, aimAt(1.0));
   ok(log.shots.length === 1 && log.shots[0].rays.length === 9, 'shotgun fires 9 rays in one shot');
-  ok(log.hits.length === 1 && log.hits[0].damage > 12 && log.hits[0].damage <= 108, `one combined hit event (${log.hits[0]?.damage} dmg)`);
+  ok(log.hits.length === 1 && log.hits[0].damage > 12 && log.hits[0].damage <= 117, `one combined hit event (${log.hits[0]?.damage} dmg)`);
   const far = new Dummy(0, -30); const f = mk({ targets: [far], loadout: { primary: 'shotgun', secondary: 'pistol' } });
   let t2 = run(f.m, 0, 0.8, { ...idleIntent, ads: true }, aimAt(1.0)); run(f.m, t2, 0.05, { ...idleIntent, ads: true, trigger: true }, aimAt(1.0));
   const farDmg = f.log.hits[0]?.damage ?? 0; ok(farDmg < (log.hits[0]?.damage ?? 0), `shotgun does less damage at range (${farDmg} vs ${log.hits[0]?.damage})`);

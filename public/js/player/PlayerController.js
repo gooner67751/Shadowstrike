@@ -8,7 +8,9 @@ export const PLAYER = {
   eyeStand: 1.65,
   eyeCrouch: 1.0,
   walkSpeed: 5.5,
-  sprintSpeed: 8.2,
+  dashSpeed: 19,          // m/s during a dash
+  dashTime: 0.2,          // a dash lasts 0.2 s (about 3.8 m)
+  dashCooldown: 1.5,
   crouchSpeed: 2.8,
   groundAccel: 70,
   airAccel: 14,
@@ -30,7 +32,8 @@ export class PlayerController {
     this.pitch = 0;
     this.onGround = false;
     this.crouching = false;
-    this.sprinting = false;
+    this.sprinting = false;   // (no sprint any more; kept false for the view model)
+    this.airTime = 0; this.dashT = 0; this.dashCd = 0; this.dash = null; this.dashed = false;
     this.height = PLAYER.heightStand;
     this.eye = PLAYER.eyeStand;  // smoothed eye height
     this.push = [0, 0];     // weapon push-back velocity (x, z)
@@ -49,8 +52,11 @@ export class PlayerController {
     this.crouching = false;
     this.height = PLAYER.heightStand;
     this.eye = PLAYER.eyeStand;
-    this.push = [0, 0]; this.camOffset = 0; this.grapple = null;
+    this.push = [0, 0]; this.camOffset = 0; this.grapple = null; this.airTime = 0; this.dashT = 0; this.dashCd = 0; this.dash = null;
   }
+
+  /** In the air for spread purposes: a short grace period so stairs, ramps and tiny drops do not flip the state every frame. */
+  get inAir() { return this.airTime > 0.15; }
 
   get speed() { return Math.hypot(this.vel[0], this.vel[2]); }
 
@@ -89,18 +95,36 @@ export class PlayerController {
     const wl = Math.hypot(wx, wz);
     if (wl > 1e-6) { wx /= wl; wz /= wl; } else { wx = 0; wz = 0; }
 
-    this.sprinting = cmd.sprint && !this.crouching && cmd.forward > 0.1 && this.onGround;
     let maxSpeed = PLAYER.walkSpeed;
     if (this.crouching) maxSpeed = PLAYER.crouchSpeed;
-    else if (cmd.sprint && cmd.forward > 0.1) maxSpeed = PLAYER.sprintSpeed;
     maxSpeed *= cmd.speedMult ?? 1;   // weapon weight / aiming down sights
 
     // --- Grappling hook: while reeling in, the pull replaces normal movement ---
     const pulling = this.grapple ? this._pull(dt, cmd) : false;
 
+    // --- Dash: a short burst of speed in the direction you are moving. In the air it follows where you look (up or down too). ---
+    this.dashCd = Math.max(0, this.dashCd - dt);
+    this.dashed = false;
+    if (cmd.dash && this.dashCd <= 0 && !pulling) {
+      const cp = Math.cos(this.pitch), sp = Math.sin(this.pitch), air = this.inAir;
+      const fx = -sin * (air ? cp : 1), fy = air ? sp : 0, fz = -cos * (air ? cp : 1);   // forward (3D in the air)
+      let dx = fx * cmd.forward + cos * cmd.right, dy = fy * cmd.forward, dz = fz * cmd.forward - sin * cmd.right;
+      if (Math.hypot(dx, dy, dz) < 1e-6) { dx = fx; dy = fy; dz = fz; }               // no keys held: dash where you look
+      const l = Math.hypot(dx, dy, dz); this.dash = [dx / l, dy / l, dz / l];
+      this.dashT = PLAYER.dashTime; this.dashCd = PLAYER.dashCooldown; this.dashed = true;
+      if (this.dash[1] > 0.1) { this.onGround = false; this.airTime = 1; }
+    }
+    let dashing = false;
+    if (this.dashT > 0 && !pulling) {
+      this.dashT -= dt; dashing = true;
+      const d = this.dash, s = PLAYER.dashSpeed;
+      this.vel[0] = d[0] * s; this.vel[2] = d[2] * s; this.vel[1] = d[1] !== 0 || !this.onGround ? d[1] * s : -2;   // (-2 keeps a ground dash on the ground)
+      if (this.dashT <= 0) { dashing = false; this.vel[0] = d[0] * 7; this.vel[2] = d[2] * 7; this.vel[1] = d[1] * 7; }
+    }
+
     // --- Horizontal velocity ---
     const hasInput = wl > 1e-6;
-    if (!pulling) {
+    if (!pulling && !dashing) {
     if (this.onGround) {
       // Friction when no input
       if (!hasInput) {
@@ -126,7 +150,7 @@ export class PlayerController {
     // --- Vertical ---
     if (cmd.jump && this.onGround && !this.crouching) {
       this.vel[1] = PLAYER.jumpSpeed;
-      this.onGround = false;
+      this.onGround = false; this.airTime = 1;
     }
     this.vel[1] -= PLAYER.gravity * dt;
     if (this.vel[1] < -PLAYER.maxFall) this.vel[1] = -PLAYER.maxFall;
@@ -148,11 +172,16 @@ export class PlayerController {
     this.camOffset *= Math.exp(-dt * 16);
     if (Math.abs(this.camOffset) < 1e-4) this.camOffset = 0;
     if (pulling && (r.hitX || r.hitZ || r.hitY)) this.grapple = null;     // bumped into something: let go
+    if (dashing && (r.hitX || r.hitZ || (r.hitY && this.dash[1] > 0.1))) this.dashT = 0;   // a wall stops the dash
     if (r.hitX) this.vel[0] = 0;
     if (r.hitZ) this.vel[2] = 0;
     if (r.hitY) this.vel[1] = 0;
     // Landing; also stay grounded when walking down tiny steps (vel kept at 0 by gravity+floor).
     this.onGround = r.onGround;
+    this.airTime = this.onGround ? 0 : this.airTime + dt;
+    // Never outside the arena (the grappling hook used to be able to carry you onto the top of the outer wall)
+    const bd = this.world.bounds;
+    if (bd) { const L = bd.half - PLAYER.halfWidth - 0.01; this.pos[0] = Math.max(-L, Math.min(L, this.pos[0])); this.pos[2] = Math.max(-L, Math.min(L, this.pos[2])); this.pos[1] = Math.min(this.pos[1], bd.ceil - this.height); }
 
     // Safety net: fell out of the world.
     if (this.pos[1] < -50) this.spawn(0, 1, 0, this.yaw);
@@ -163,7 +192,7 @@ export class PlayerController {
     const moved = Math.hypot(this.pos[0] - before[0], this.pos[2] - before[1]) / Math.max(dt, 1e-6);
     const bobTarget = this.onGround ? Math.min(1, moved / PLAYER.walkSpeed) : 0;
     this.bobAmount += (bobTarget - this.bobAmount) * Math.min(1, dt * 10);
-    this.bobTime += dt * (moved > 0.1 ? (this.sprinting ? 12 : 9) : 0);
+    this.bobTime += dt * (moved > 0.1 ? 9 : 0);
   }
 
   _approach(tx, tz, maxDelta) {

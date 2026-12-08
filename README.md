@@ -22,7 +22,7 @@ Open the page, click PLAY, walk around the lobby. Portals start Deathmatch, Gun 
 | Key | Action |
 |---|---|
 | W A S D / Mouse | Move / look |
-| Space, E, Ctrl or C | Jump, sprint, crouch |
+| Space, E, Ctrl or C | Jump, dash, crouch |
 | Left click, Shift, R | Shoot, aim down sights, reload |
 | 1 / 2 | Primary / secondary weapon |
 | 3 / 4 | Primary utility / grenade |
@@ -41,7 +41,7 @@ Open the page, click PLAY, walk around the lobby. Portals start Deathmatch, Gun 
 
 ## Grappling Hook and Ricochet
 - **Grappling Hook** is a *primary* choice (it replaced the LMG). Fire at anything up to 60 m away (walls, floor, players, thrown grenades) and be pulled to that point; 2.3 s cooldown. It does no damage, so a player who picks it has no gun in slot 1.
-- **Ricochet** is a *secondary* gun: fully automatic (700 RPM) very slow glowing bullets (10 m/s, 24 damage, x1.5 head) that bounce off walls and the floor. A bullet disappears after 4 bounces or 24 s. Your own bullet can hit you once it has bounced. Simulated by the server online (same code offline in `shared/projectiles.js`).
+- **Ricochet** is a *secondary* gun: fully automatic (700 RPM) very slow glowing bullets (10 m/s, 24 damage, x1.5 head) that bounce off walls and the floor. A bullet never runs out of bounces: it keeps bouncing off walls, floor, outer walls and ceiling (it can never leave the arena) until its 24 s lifetime ends. Your own bullet can hit you once it has bounced. Simulated by the server online (same code offline in `shared/projectiles.js`).
 
 ## Networks that block WebSockets (school wifi)
 The client tries a WebSocket first. If it can't open within 3 s, it switches to a fallback that carries the same messages over plain HTTPS requests (`server/httpTransport.js`: POST `/rt/send` batches up, a long-poll GET `/rt/poll` down). Online play then works on most school networks, a little laggier (a "COMPAT MODE" notice shows). It can't help if the whole site is blocked.
@@ -62,7 +62,7 @@ Chosen at the loadout station (new profiles start with Knife + Frag Grenade). Pr
 | 4 | Frag Grenade | Fuse 2.4 s, then 1200 rays burst out in all directions (9 m). Every ray that hits you adds 4.5 damage (max 320, half to yourself), so close = huge damage, far = little, and walls block rays |
 | 4 | Smoke Grenade | Cloud for 9 s |
 | 4 | Flash Grenade | Blinds anyone facing it, up to 3.5 s (including you) |
-| 4 | Incendiary Grenade | Bursts into flames on impact (3.2 m circle, 6 s). Standing in it sets you alight: 12 damage per second, which keeps burning for 4 s after you leave the fire |
+| 4 | Incendiary Grenade | Bursts into flames on impact (3.2 m circle, 6 s). Standing in it sets you alight: 9 damage per second, which keeps burning for 4 s after you leave the fire |
 
 Grenades are one per life. Online the server simulates them (`shared/projectiles.js`) and tells every client; offline modes run the same code locally.
 
@@ -105,3 +105,18 @@ Everyone in the lobby can see each other (name tag, position, crouch). The lobby
 ## Private parties
 
 Press **P** in the lobby (or the PRIVATE PARTY button on the menu) to host a Deathmatch or Gun Game party. The server makes a 5-character code (shown on the waiting screen) and friends enter it under JOIN WITH CODE; the code decides the mode. Parties use the normal rules (3 to start, 15 s join window, 6 max), are **unrated and give no stats**, and are deleted 30 s after the last player leaves. Server limit: 30 parties at once; code lookups are rate-limited per IP. Parties live in memory, so a server restart ends them.
+
+## Waiting room = the arena
+Going into Deathmatch or Gun Game puts you straight into the map. While the room waits for players (and during the 15 s join window) you can run, jump, shoot and throw grenades at each other; dying just respawns you after 3 s. Nothing counts: no kills, no stats, no rating. When the round starts everybody is re-spawned with full health.
+
+## Dash (replaces sprint)
+Press **E** (rebindable) to dash: about 4 m at 19 m/s, 1.5 s cooldown. It goes in the direction of your movement keys (no keys = where you look). In the air a dash follows your view, so jump + dash while looking up dashes upwards. The server allows one dash per 1.2 s and gives that move the fast-move speed limit.
+
+## Throwing grenades
+Hold the fire button to charge a throw (a bar shows the power, 1.2 s to full), release to throw. Minimum power drops it about 1.5 m away, full power throws about 34 m (a quick tap is the minimum). The server measures how long you held the button, so the power can't be faked.
+
+## Arena bounds
+Players and bullets are kept inside the arena (`world.bounds`): the client clamps you, the server rejects any position outside (this closed the "grapple onto the top of the outer wall" exploit).
+
+## Aiming accuracy and air state
+Spread counts you as "in the air" only after 0.15 s without ground contact (or at once when you jump), so walking over bumps and ramps no longer flips your spread between ground and air every frame.

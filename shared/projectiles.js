@@ -9,13 +9,16 @@ export const GRENADES = {
   vortex:     { name: 'Vortex Grenade',     fuse: 1.8, radius: 18,  pull: 10, speed: 32, color: 0x9b5de5 },
   smoke:      { name: 'Smoke Grenade',      fuse: 1.2, radius: 4.5, duration: 9, color: 0x9aa3b2 },
   flash:      { name: 'Flash Grenade',      fuse: 1.3, radius: 30,  maxBlind: 3.5, color: 0xf2f2f2 },
-  incendiary: { name: 'Incendiary Grenade', fuse: 3.0, radius: 3.2, duration: 6, dps: 12, tick: 0.5, burn: 4, onImpact: true, color: 0xff7a1a },   // standing in the fire sets you alight: you keep burning for `burn` s after leaving it
+  incendiary: { name: 'Incendiary Grenade', fuse: 3.0, radius: 3.2, duration: 6, dps: 9, tick: 1 / 3, burn: 4, onImpact: true, color: 0xff7a1a },   // standing in the fire sets you alight: you keep burning for `burn` s after leaving it
 };
 
 import { rayAABB, playerHitboxes } from './combat.js';
 
 export const GRAVITY = 18;
-export const THROW_SPEED = 16;
+export const THROW_SPEED = 16;                  // the old fixed throw (about 40% power)
+export const THROW_MIN = 1.2, THROW_MAX = 36;   // power 0 barely leaves your hand (about 1 m), power 1 goes far
+export const THROW_CHARGE = 1.2;                // seconds of holding the button to reach full power
+export const throwSpeed = (power) => THROW_MIN + (THROW_MAX - THROW_MIN) * Math.min(1, Math.max(0, power));
 const R = 0.12;           // grenade radius
 const REST = 0.45;        // bounciness
 
@@ -37,14 +40,14 @@ export class GrenadeSystem {
   }
 
   /** Throw a grenade from `origin` along unit vector `dir`. Returns its id. */
-  throw(ownerId, kind, origin, dir) {
-    const def = GRENADES[kind];
+  throw(ownerId, kind, origin, dir, power = 0.4) {
+    const def = GRENADES[kind], pw = Number.isFinite(power) ? power : 0.4, sp = throwSpeed(pw);
     if (!def) return null;
     const id = this.nextId++;
     this.projs.push({
       id, kind, ownerId, age: 0, resting: false, bounced: false,
       pos: [origin[0] + dir[0] * 0.5, origin[1] + dir[1] * 0.5 - 0.1, origin[2] + dir[2] * 0.5],
-      vel: [dir[0] * THROW_SPEED, dir[1] * THROW_SPEED + 3.5, dir[2] * THROW_SPEED],
+      vel: [dir[0] * sp, dir[1] * sp + 1.5 + 2 * Math.min(1, Math.max(0, pw)), dir[2] * sp],
     });
     return id;
   }
@@ -78,7 +81,7 @@ export class GrenadeSystem {
         this.hooks.damage?.(who.id, Math.max(1, Math.round(p.damage * (zone === 'head' ? p.headMult : 1))), p.ownerId, 'bounce');
         this._kill(p); continue;
       }
-      if (best === Infinity) { for (let a = 0; a < 3; a++) p.pos[a] += p.vel[a] * h; if (p.pos[1] > 80 || Math.abs(p.pos[0]) > 200 || Math.abs(p.pos[2]) > 200) this._kill(p); continue; }
+      if (best === Infinity) { for (let a = 0; a < 3; a++) p.pos[a] += p.vel[a] * h; this._confine(p); continue; }
       // bounce: reflect the velocity about the surface normal
       const n = wallT <= floorT ? wall.normal : [0, 1, 0];
       for (let a = 0; a < 3; a++) p.pos[a] += dir[a] * Math.max(0, best - 0.02);
@@ -86,6 +89,15 @@ export class GrenadeSystem {
       for (let a = 0; a < 3; a++) p.vel[a] -= 2 * vn * n[a];
       for (let a = 0; a < 3; a++) p.pos[a] += n[a] * 0.03;
       if (++p.bounces > p.max) this._kill(p);                        // 4 bounces, then it is gone
+    }
+  }
+  /** Keep a bullet inside the arena: the outer walls and the ceiling reflect it, so it never flies off into the void. */
+  _confine(p) {
+    const b = this.world.bounds; if (!b) { if (p.pos[1] > 80 || Math.abs(p.pos[0]) > 200 || Math.abs(p.pos[2]) > 200) this._kill(p); return; }
+    const lim = [b.half - 0.05, b.ceil - 0.05, b.half - 0.05];
+    for (const a of [0, 1, 2]) {
+      if (p.pos[a] > lim[a]) { p.pos[a] = lim[a]; p.vel[a] = -Math.abs(p.vel[a]); }
+      else if (a !== 1 && p.pos[a] < -lim[a]) { p.pos[a] = -lim[a]; p.vel[a] = Math.abs(p.vel[a]); }
     }
   }
   _kill(p) { const i = this.bullets.indexOf(p); if (i >= 0) this.bullets.splice(i, 1); }

@@ -76,7 +76,7 @@ def({
   id: 'shotgun', name: 'Shotgun', cls: 'Pump Shotgun', slot: SLOT.PRIMARY,
   desc: 'Devastating up close. Nine pellets per shot.',
   fire: { mode: 'semi', rpm: 75 },
-  damage: 12, pellets: 9, pelletSpread: 3.2, headMult: 1.3,
+  damage: 13, pellets: 9, pelletSpread: 3.2, headMult: 1.3,
   range: { falloffStart: 6, falloffEnd: 20, minMult: 0.15, max: 80 },
   mag: 6, reserve: 30,
   reload: { type: 'shell', time: 0, startTime: 0.45, shellTime: 0.55, endTime: 0.3 }, equipTime: 0.6,
@@ -124,7 +124,7 @@ def({
   fire: { mode: 'burst', rpm: 200, burstCount: 3, burstRpm: 900 },
   damage: 26, headMult: 1.6,
   range: { falloffStart: 45, falloffEnd: 100, minMult: 0.75, max: 300 },
-  mag: 36, reserve: 144, reload: { type: 'mag', time: 2.2, emptyTime: 2.5 }, equipTime: 0.45,
+  mag: 36, reserve: 144, reload: { type: 'mag', time: 2.5, emptyTime: 2.8 }, equipTime: 0.45,
   spread: { hip: 2.0, ads: 0.15, perShot: 0.5, max: 3, recover: 3.5, move: 1.5, air: 3.2 },
   recoil: { pitch: 0.9, pitchRand: 0.25, yaw: 0.3, recover: 10, delay: 0.1, adsMult: 0.6 },
   ads: { fov: 50, time: 0.15, speedMult: 0.75, sens: 0.75, scope: false },
@@ -251,7 +251,7 @@ def({
 });
 
 def({
-  id: 'ricochet', name: 'Ricochet', cls: 'Bouncing Pistol', slot: SLOT.SECONDARY, bounce: { speed: 10, bounces: 4, life: 24 },
+  id: 'ricochet', name: 'Ricochet', cls: 'Bouncing Pistol', slot: SLOT.SECONDARY, bounce: { speed: 10, bounces: 9999, life: 24 },
   desc: 'Fully automatic, 700 RPM. Fires very slow glowing bullets (10 m/s) that bounce off walls and the floor. Each one vanishes after 4 bounces (or 24 s). They can hit you too once they have bounced.',
   fire: { mode: 'auto', rpm: 700 },
   damage: 24, headMult: 1.5,
@@ -339,7 +339,7 @@ grenadeDef('vortex_grenade', 'Vortex Grenade', SLOT.UTILITY_1, 'vortex', 'A reve
 grenadeDef('frag_grenade', 'Frag Grenade', SLOT.UTILITY_2, 'frag', 'Explodes after 2.4 s and fires a burst of rays in every direction. Each ray that hits you adds damage, so standing close is deadly (up to 320) and far away barely hurts. Walls block rays. One per life.', 0x5a7d3a);
 grenadeDef('smoke_grenade', 'Smoke Grenade', SLOT.UTILITY_2, 'smoke', 'Creates a thick cloud for 9 seconds that hides what is behind it. One per life.', 0x9aa3b2);
 grenadeDef('flash_grenade', 'Flash Grenade', SLOT.UTILITY_2, 'flash', 'Blinds anyone looking at it (up to 3.5 s), including you. One per life.', 0xf2f2f2);
-grenadeDef('incendiary_grenade', 'Incendiary Grenade', SLOT.UTILITY_2, 'incendiary', 'Bursts into flames on impact. Standing in the fire sets you alight: 12 damage per second while you are in it (6 s) and for 4 s after you leave. One per life.', 0xff7a1a);
+grenadeDef('incendiary_grenade', 'Incendiary Grenade', SLOT.UTILITY_2, 'incendiary', 'Bursts into flames on impact. Standing in the fire sets you alight: 9 damage per second while you are in it (6 s) and for 4 s after you leave. One per life.', 0xff7a1a);
 
 /** Utilities that can actually be used in a match. */
 export const PLAYABLE_UTILITIES = new Set(['knife', 'med_kit', 'shockwave_grenade', 'vortex_grenade', 'frag_grenade', 'smoke_grenade', 'flash_grenade', 'incendiary_grenade']);

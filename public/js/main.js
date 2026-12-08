@@ -46,6 +46,7 @@ try {
   const gfx = new GameRenderer(canvas);
   const input = new Input(canvas);
   const arena = buildTestArena(gfx.scene);
+  arena.world.bounds = { half: arena.half, ceil: 28 };   // same limits the server enforces
   const player = new PlayerController(arena.world);
   const hud = new HUD(); hud.setArmor(0);
   const sfx = new Sfx();
@@ -94,9 +95,9 @@ try {
       fx.damageNumber(point, damage, { head, killed });
       sfx.hit(head, killed);
     },
-    onThrow: ({ def, kind, origin, dir }) => {
+    onThrow: ({ def, kind, origin, dir, power }) => {
       sfx.throwGrenade(); vm.onFire(def, 0);
-      if (!net) grenadeSim.throw('me', kind, origin, dir);          // online, the server throws it (and tells everyone)
+      if (!net) grenadeSim.throw('me', kind, origin, dir, power);          // online, the server throws it (and tells everyone)
     },
     onBounce: ({ def, origin, dir }) => { if (!net) grenadeSim.shoot('me', origin, dir, { ...def.bounce, damage: def.damage, headMult: def.headMult }); },   // online, the server fires it
     onGrapple: ({ def, origin, dir }) => {
@@ -143,7 +144,7 @@ try {
   weapons.setLoadout(DEFAULT_LOADOUT, performance.now() / 1000);
 
   // ---------------------------------------------------------------- player state
-  let dead = false, deathAt = 0, deathT = 0;
+  let dead = false, deathAt = 0, deathT = 0, netDash = false;
   const spec = new Spectator(), specTmp = new THREE.Vector3();
   const othersKnown = () => [...remote.map.keys()], othersAlive = () => [...remote.map.values()].filter((r) => r.d.alive).map((r) => r.id);
   let specShown = null, specLmb = false, specRmb = false;
@@ -466,11 +467,11 @@ try {
     $('mode-label').textContent = `${MODES[which].name}  -  connecting to server...`;
     n.connect({ mode: which, name: profile.username, loadout: profile.loadout, token: getToken(), ...(party ? { party } : {}) }).then((w) => {
       if (gen !== netGen || mode !== 'match') { n.close(); return; }
-      net = n; onlineState = w.state; dmFrozen = w.state.phase === 'countdown' || w.state.phase === 'waiting';
+      net = n; onlineState = w.state; dmFrozen = w.state.phase === 'countdown';
       $('mode-label').textContent = `${MODES[which].name}  -  ${party ? 'PARTY' : 'ONLINE'}${n.transport === 'http' ? ' (COMPAT MODE)' : ''}`;
       if (n.transport === 'http') hud.toast('YOUR NETWORK BLOCKS WEBSOCKETS: USING COMPATIBILITY MODE (A BIT LAGGIER)', 4000);
       wireNet(n);
-      remote.sync(w.state.phase === 'waiting' ? [] : w.players, n.id); pickupVis.sync(w.pickups || []);
+      remote.sync(w.players, n.id); pickupVis.sync(w.pickups || []);
     }).catch((e) => {
       if (gen !== netGen || mode !== 'match') return;
       if (e && e.message === 'noparty') { enterLobby(); hud.toast('NO PARTY WITH THAT CODE (IT MAY HAVE ENDED)', 3500); return; }
@@ -531,7 +532,7 @@ try {
     n.on('pull', (m) => player.startPull(m.g, m.max, m.speed));
     n.on('push', (m) => player.startShove(m.g, m.dist, m.speed));
     n.on('flash', (m) => hud.blind(m.s));
-    n.on('snap', (m) => { gren.syncProjectiles(m.gr || []); onlineState = m.state; dmFrozen = m.state.phase === 'countdown' || m.state.phase === 'waiting'; remote.sync(m.state.phase === 'waiting' ? [] : m.players, n.id); });
+    n.on('snap', (m) => { gren.syncProjectiles(m.gr || []); onlineState = m.state; dmFrozen = m.state.phase === 'countdown'; remote.sync(m.players, n.id); });
     n.on('close', () => {
       if (mode !== 'match' || net !== n) return;
       netNotice = 'DISCONNECTED FROM SERVER'; netNoticeUntil = last + 4;
@@ -579,7 +580,7 @@ try {
       const cmd = {
         forward: (input.isDown('KeyW') ? 1 : 0) - (input.isDown('KeyS') ? 1 : 0),
         right: (input.isDown('KeyD') ? 1 : 0) - (input.isDown('KeyA') ? 1 : 0),
-        jump: input.isDown('Space'), sprint: input.isDown('KeyE'),
+        jump: input.isDown('Space'), dash: input.pressedThisFrame.has('KeyE'),
         crouch: input.isDown('ControlLeft'),
         speedMult: 1,
       };
@@ -624,7 +625,7 @@ try {
   function die(now) {
     dead = true; deathAt = now; deathT = 0; healLeft = 0; hud.blindT = 0;
     sfx.death();
-    if (net) { netMode === 'gungame' ? hud.setDead(true, RESPAWN_SECONDS) : hud.setDead(true, 0, 'Spectating until the round ends'); }
+    if (net) { netMode === 'gungame' || onlineState?.phase === 'waiting' ? hud.setDead(true, RESPAWN_SECONDS) : hud.setDead(true, 0, 'Spectating until the round ends'); }
     else if (gg) { profile.stats.deaths++; saveProfile(profile); gg.recordKill(null, ME_ID); hud.setDead(true, RESPAWN_SECONDS); }
     else if (dm) { profile.stats.deaths++; saveProfile(profile); dm.recordKill(null, ME_ID); hud.setDead(true, 0, 'Spectating until the round ends'); }
     else hud.setDead(true, RESPAWN_SECONDS);
@@ -707,14 +708,14 @@ try {
       if (input.wasPressed('KeyH') && !dead) damagePlayer(25, now);
 
       // ---- movement ----
-      const trigger = input.mouseDown(0) && !dmFrozen && !(net && onlineState?.phase !== 'live');
+      const trigger = input.mouseDown(0) && !dmFrozen && !(net && onlineState?.phase !== 'live' && onlineState?.phase !== 'waiting');
       const adsHeld = input.isDown('ShiftLeft') || input.isDown('ShiftRight');   // hold Shift to aim down sights
       const idle = dead || dmFrozen;
       const cmd = {
         forward: idle ? 0 : (input.isDown('KeyW') ? 1 : 0) - (input.isDown('KeyS') ? 1 : 0),
         right: idle ? 0 : (input.isDown('KeyD') ? 1 : 0) - (input.isDown('KeyA') ? 1 : 0),
         jump: !idle && input.isDown('Space'),
-        sprint: !idle && input.isDown('KeyE') && !trigger && !adsHeld && weapons.adsT < 0.1,   // hold E to sprint
+        dash: !idle && input.wasPressed('KeyE'),   // E: dash
         crouch: !idle && (input.isDown('ControlLeft')),
         speedMult: def ? def.moveMult * lerp(1, def.ads.speedMult, weapons.adsT) : 1,
       };
@@ -722,6 +723,7 @@ try {
       while (remaining > 1e-6) {
         const step = Math.min(remaining, MAX_STEP);
         player.update(step, cmd);
+        if (player.dashed) { netDash = true; sfx.dash?.(); }
         remaining -= step;
       }
 
@@ -755,8 +757,8 @@ try {
         wheel: input.consumeWheel(),
       };
       const ps = {
-        speedRatio: player.speed / PLAYER.walkSpeed, onGround: player.onGround,
-        crouching: player.crouching, sprinting: player.sprinting, dead, hurt: health.hp < health.max,
+        speedRatio: Math.min(1.6, player.speed / PLAYER.walkSpeed), onGround: !player.inAir,
+        crouching: player.crouching, sprinting: false, dead, hurt: health.hp < health.max,
       };
       weapons.update(dt, now, intent, aim, ps);
       if (net) {
@@ -766,10 +768,11 @@ try {
         if (netTimer >= (trigger ? 1 / 90 : 1 / 30)) {
           netTimer = 0;
           net.send({ t: 'in', x: +player.pos[0].toFixed(3), y: +player.pos[1].toFixed(3), z: +player.pos[2].toFixed(3), yaw: +player.yaw.toFixed(4), pitch: +player.pitch.toFixed(4),
-            cr: player.crouching ? 1 : 0, ey: +(gfx.camera.position.y - player.pos[1]).toFixed(3), air: player.onGround ? 0 : 1, dir: netDir.map((v) => +v.toFixed(4)), trig: trigger && !dead, ads: adsHeld, reload: netReload, slot: weapons.slot });
-          netReload = false;
+            cr: player.crouching ? 1 : 0, ey: +(gfx.camera.position.y - player.pos[1]).toFixed(3), air: player.inAir ? 1 : 0, dash: netDash ? 1 : 0, dir: netDir.map((v) => +v.toFixed(4)), trig: trigger && !dead, ads: adsHeld, reload: netReload, slot: weapons.slot });
+          netReload = false; netDash = false;
         }
       }
+      { const tb = $('throwbar'); const on = weapons.charging && !dead; if (tb) { tb.classList.toggle('on', !!on); if (on) tb.firstElementChild.style.width = Math.round(weapons.charge * 100) + '%'; } }
       player.applyToCamera(gfx.camera, cameraOffsets()); spectateCam();   // include the kick from this frame's shots
     } else {
       input.consumeMouse(); input.consumeWheel();
@@ -824,14 +827,14 @@ try {
     fx.update(dt, gfx.camera);
     const ws2 = weapons.current;
     vm.update(dt, {
-      adsT, speedRatio: player.speed / PLAYER.walkSpeed, onGround: player.onGround, sprinting: player.sprinting && !dead,
+      adsT, speedRatio: player.speed / PLAYER.walkSpeed, onGround: !player.inAir, sprinting: false,
       reloadProgress: ws2 ? ws2.reloadProgress(now) : -1, reloadType: ws2?.def.reload.type,
       lookDX: lookDX * (1 / 60) / Math.max(dt, 1 / 240), lookDY: lookDY * (1 / 60) / Math.max(dt, 1 / 240),
       hidden: dead,
     });
 
     // ---- HUD ----
-    const spread = weapons.spreadDeg({ speedRatio: player.speed / PLAYER.walkSpeed, onGround: player.onGround, crouching: player.crouching });
+    const spread = weapons.spreadDeg({ speedRatio: Math.min(1.6, player.speed / PLAYER.walkSpeed), onGround: !player.inAir, crouching: player.crouching });
     const gap = 4 + Math.tan(spread * Math.PI / 180) / Math.tan((gfx.camera.fov * Math.PI / 180) / 2) * (window.innerHeight / 2);
     hud.setCrosshair(clamp(gap, 4, 220));
     hud.setScoped(!!def?.ads.scope && adsT > 0.85);
@@ -850,7 +853,7 @@ try {
         fps: String(Math.round(fpsFrames / Math.max(fpsAcc, 1e-6))),
         pos: player.pos.map((v) => v.toFixed(1)).join(', '),
         speed: player.speed.toFixed(1) + ' m/s',
-        state: (player.onGround ? 'ground' : 'air') + (player.crouching ? ' crouch' : '') + (player.sprinting ? ' sprint' : ''),
+        state: (player.inAir ? 'air' : 'ground') + (player.crouching ? ' crouch' : '') + (player.dashT > 0 ? ' dash' : ''),
         spread: spread.toFixed(2) + '°',
         acc: `${st.shotsHit}/${st.shotsFired}` + (st.shotsFired ? ` (${Math.round(100 * st.shotsHit / st.shotsFired)}%)` : ''),
       });

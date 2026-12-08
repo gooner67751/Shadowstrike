@@ -62,7 +62,7 @@ const T = (id, x, z, extra = {}) => ({ id, pos: [x, 0, z], alive: true, dir: [0,
   ok(log.some((l) => l[0] === 'boom' && l[1] === 'incendiary'), 'incendiary ignites on first impact (no fuse wait)');
   const z = sys.zones[0]; ok(z && z.kind === 'fire', 'fire zone created');
   inside.pos[0] = z.pos[0]; inside.pos[2] = z.pos[2]; outside.pos[0] = z.pos[0] + 8; outside.pos[2] = z.pos[2];
-  run(sys, 2); const burns = log.filter((l) => l[0] === 'dmg' && l[1] === 'in'); ok(burns.length >= 3 && burns.every((b) => b[2] === 6 && b[4] === 'incendiary'), `standing in fire hurts (${burns.length} ticks)`);
+  run(sys, 2); const burns = log.filter((l) => l[0] === 'dmg' && l[1] === 'in'); ok(burns.length >= 5 && burns.every((b) => b[2] === 3 && b[4] === 'incendiary'), `standing in fire hurts (${burns.length} ticks)`);
   ok(!log.some((l) => l[0] === 'dmg' && l[1] === 'out'), 'outside the fire is safe'); run(sys, 6); ok(sys.zones.length === 0, 'fire burns out'); }
 // burning is a damage-over-time: it carries on after you step out of the fire, then stops
 { const guy = T('g', 0, -10); const { sys, log } = mk([guy]); sys.throw('o', 'incendiary', [0, 1.6, 0], [0, -0.2, -1]); run(sys, 1.6);

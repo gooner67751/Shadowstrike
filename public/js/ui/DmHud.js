@@ -4,8 +4,8 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 const fmt = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
 const waitHtml = (title, s) => (s.party ? `<small>PARTY CODE</small><b style="letter-spacing:.3em">${esc(s.party)}</b>` : '') + (s.gather
-  ? `<small>${title}</small><b>STARTING IN ${s.gather}</b><strong>${s.total} / ${s.max || 6} PLAYERS</strong><small>WAITING FOR MORE PLAYERS TO JOIN (${s.max || 6} MAX)</small>`
-  : `<small>${title}</small><b>WAITING FOR PLAYERS</b><strong>${s.total} / ${s.min}</strong><small>IT STARTS 15 S AFTER ${s.min} PLAYERS HAVE JOINED</small>`);
+  ? `<small>${title}</small><b>STARTING IN ${s.gather}</b><strong>${s.total} / ${s.max || 6} PLAYERS</strong><small>WAITING FOR MORE PLAYERS TO JOIN (${s.max || 6} MAX) - FREE ROAM</small>`
+  : `<small>${title}</small><b>WAITING FOR PLAYERS</b><strong>${s.total} / ${s.min}</strong><small>IT STARTS 15 S AFTER ${s.min} PLAYERS HAVE JOINED - FREE ROAM UNTIL THEN</small>`);
 const finalHtml = (won, s, who) => `<b>${won ? 'MATCH WON' : 'MATCH LOST'}</b><small>${won ? 'YOU' : esc(who)} REACHED ${s.winsToWin} WINS</small><small>RETURNING TO THE LOBBY IN ${s.nextIn}</small>`;
 
 export class DmHud {
