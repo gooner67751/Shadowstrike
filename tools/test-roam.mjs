@@ -22,9 +22,8 @@ ok(Math.abs(A.pos[0] - (P1.x + 0.1)) < 1e-6, 'movement is accepted while waiting
 // shooting hurts, a kill respawns after a moment and gives no score
 B.pos = [P2.x, P2.y, P2.z]; A.pos = [P1.x, P1.y, P1.z]; A.mv.reset(A.pos); B.mv.reset(B.pos);
 for (let i = 0; i < 400 && B.alive; i++) { room.message(A.id, inp(P1, P2, { trig: i % 2 === 0, slot: 1 })); room.message(B.id, inp(P2, P2)); B.pos = [P2.x, P2.y, P2.z]; tick(1); }
-ok(!B.alive || B.hp < 250, 'free-roam shots do damage');
-ok(room.dm.getState(A.id).phase === 'waiting', 'still waiting; no kills were scored');
-if (!B.alive) { tick(120); ok(B.alive, 'the dead player respawns on their own'); } else ok(true, 'target survived (no kill to respawn)');
+ok(B.alive && B.hp === 250 && A.hp === 250, 'free-roam shots fly but nobody gets hurt');
+ok(room.dm.getState(A.id).phase === 'waiting' && B.alive, 'still waiting; nobody died');
 ok(room.dm.getState(A.id).total === 2, 'player count unchanged');
 // the third player opens the window, then the round starts and everyone is re-spawned
 const before = ca.sent.filter((m) => m.t === 'spawn').length; const cc = mk(); room.join(cc, { name: 'C' }); tick(60);

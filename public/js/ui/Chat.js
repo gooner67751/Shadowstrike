@@ -1,5 +1,6 @@
 // Live chat box (lobby, deathmatch, gun game, parties). Messages come from the server; this only draws them and sends what you type.
 // Enter opens the input, Enter sends, Esc closes. Lines fade out a few seconds after they arrive unless the input is open.
+import { TAGS } from '../../../shared/cosmetics.js';
 const MAX_LINES = 60, SHOW_MS = 9000;
 
 export class Chat {
@@ -46,13 +47,14 @@ export class Chat {
   /** A message from the server: { id, name, text } or { sys:true, text }. */
   receive(m) {
     if (!m || typeof m.text !== 'string') return;
-    if (m.sys) this.system(m.text); else this._line(String(m.name || '?'), m.text, m.id === this.myId);
+    if (m.sys) this.system(m.text); else this._line(String(m.name || '?'), m.text, m.id === this.myId, m.tg);
   }
   system(text) { this._line(null, text, false); }
 
-  _line(name, text, me) {
+  _line(name, text, me, tags) {
     try {                                                         // a chat problem must never break the game
     const row = document.createElement('div'); row.className = 'chat-line' + (name === null ? ' sys' : '') + (me ? ' me' : '');
+    if (Array.isArray(tags)) for (const tg of tags) if (TAGS[tg]) { const s = document.createElement('i'); s.textContent = `[${tg}]`; s.style.color = TAGS[tg].color; s.style.fontStyle = 'normal'; s.style.fontWeight = '800'; s.style.marginRight = '4px'; row.appendChild(s); }
     if (name !== null) { const n = document.createElement('b'); n.textContent = name + ': '; row.appendChild(n); }
     const t = document.createElement('span'); t.textContent = text; row.appendChild(t);   // textContent only: nobody can inject HTML
     this.log.appendChild(row); while (this.log.children.length > MAX_LINES) this.log.firstChild.remove();

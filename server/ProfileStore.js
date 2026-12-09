@@ -6,6 +6,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { validForSlot, DEFAULT_LOADOUT } from '../shared/weapons.js';
 import { START_RATING, MIN_RATING } from '../shared/rating.js';
+import { isProfane } from './filter.js';
+import { ACHIEVEMENTS, usableSkin, tagsFor, isSkinId } from '../shared/cosmetics.js';
+
+// DEV_USERS = comma separated usernames that get the [DEV] tag. OG_UNTIL = accounts created before this date get [OG].
+const devUsers = () => new Set((process.env.DEV_USERS || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean));
+const ogUntil = () => { const t = Date.parse(process.env.OG_UNTIL || '2027-02-01'); return Number.isFinite(t) ? t : Date.parse('2027-02-01'); };
 
 export const STAT_KEYS = ['kills', 'deaths', 'wins', 'losses', 'damage', 'playtime', 'xp'];
 const MAX_PROFILES = 20000;
@@ -52,7 +58,9 @@ export class ProfileStore {
     const stats = {}; for (const k of STAT_KEYS) stats[k] = Number.isFinite(v?.stats?.[k]) && v.stats[k] >= 0 ? v.stats[k] : 0;
     const rating = Number.isFinite(v?.rating) ? Math.max(MIN_RATING, Math.round(v.rating)) : START_RATING;
     const games = Number.isFinite(v?.games) && v.games > 0 ? Math.floor(v.games) : 0;
-    return { username: cleanUsername(v?.username) || 'Player', loadout: cleanLoadout(v?.loadout), stats, rating, games, guest: v?.guest !== false, created: v?.created || Date.now() };
+    const peak = Number.isFinite(v?.peak) ? Math.max(rating, Math.round(v.peak)) : rating;
+    const ach = {}; if (v?.ach && typeof v.ach === 'object') for (const k of Object.keys(ACHIEVEMENTS)) if (v.ach[k]) ach[k] = Number(v.ach[k]) || Date.now();
+    return { username: cleanUsername(v?.username) || 'Player', loadout: cleanLoadout(v?.loadout), stats, rating, peak, games, ach, skin: isSkinId(v?.skin) ? v.skin : 'default', guest: v?.guest !== false, created: v?.created || Date.now() };
   }
 
   /** The profile key a token belongs to: a logged-in session maps to its account's profile, anything else is a guest profile. */
@@ -78,6 +86,7 @@ export class ProfileStore {
     username = typeof username === 'string' ? username.trim() : username;
     if (!ProfileStore.validUsername(username)) return { error: 'Username: 3-16 letters, numbers or _ (cannot start with "Guest").' };
     if (!ProfileStore.validPassword(password)) return { error: `Password: ${PASSWORD_MIN}-${PASSWORD_MAX} characters.` };
+    if (isProfane(username)) return { error: 'Please choose a different username.' };
     const lname = username.toLowerCase();
     if (this.accounts.has(lname)) return { error: 'That username is taken.' };
     if (this.map.size >= MAX_PROFILES) return { error: 'The server is full.' };
@@ -128,6 +137,7 @@ export class ProfileStore {
   setPrefs(key, prefs) {
     const p = this.map.get(key); if (!p) return null;
     if (prefs.loadout) p.loadout = cleanLoadout(prefs.loadout);
+    if (prefs.skin !== undefined) p.skin = usableSkin(prefs.skin, p);                      // you can only wear a skin you own
     this._touch(); return p;
   }
 
@@ -141,8 +151,22 @@ export class ProfileStore {
   /** Record a rated match result (only the server calls this). */
   applyRating(key, newRating) {
     const p = this.map.get(key); if (!p) return null;
-    p.rating = Math.max(MIN_RATING, Math.round(newRating)); p.games += 1;
-    this._touch(); return { rating: p.rating, games: p.games };
+    p.rating = Math.max(MIN_RATING, Math.round(newRating)); p.games += 1; p.peak = Math.max(p.peak || 0, p.rating);
+    this._touch(); return { rating: p.rating, games: p.games, peak: p.peak };
+  }
+
+  /** Award an achievement once. Returns true the first time. */
+  award(key, id) {
+    const p = this.map.get(key); if (!p || !ACHIEVEMENTS[id] || p.ach[id]) return false;
+    p.ach[id] = Date.now(); this._touch(); return true;
+  }
+
+  /** The tags a profile wears (DEV / rating / GHOST / OG), and the skin it will actually wear. */
+  cosmetics(key) {
+    const p = this.map.get(key); if (!p) return { tags: [], skin: 'default' };
+    const dev = !p.guest && devUsers().has(p.username.toLowerCase());
+    const og = !p.guest && p.created < ogUntil();
+    return { tags: tagsFor(p, { dev, og }), skin: usableSkin(p.skin, p) };
   }
 
   /** Global leaderboard: everyone with at least one rated game, best rating first. */
@@ -170,4 +194,7 @@ export class ProfileStore {
   close() { if (this.timer) { clearTimeout(this.timer); this.timer = null; } this.flush(); }
 }
 
-export function publicProfile(p) { return { username: p.username, loadout: p.loadout, stats: p.stats, rating: p.rating, games: p.games, guest: !!p.guest }; }
+export function publicProfile(p, store = null, key = null) {
+  const c = store && key ? store.cosmetics(key) : { tags: [], skin: usableSkin(p.skin, p) };
+  return { username: p.username, loadout: p.loadout, stats: p.stats, rating: p.rating, peak: p.peak, games: p.games, guest: !!p.guest, ach: p.ach || {}, skin: c.skin, tags: c.tags };
+}

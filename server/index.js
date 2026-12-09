@@ -46,7 +46,7 @@ function handleAuthApi(store, urlPath, req, res) {
         return json(res, urlPath === '/api/login' ? 401 : 400, { error: r.error });
       }
       fails.delete(ip);
-      json(res, 200, { ok: true, token: r.token, ...publicProfile(r.profile), exists: true });
+      json(res, 200, { ok: true, token: r.token, ...publicProfile(r.profile, store, store.keyOf(r.token)), exists: true });
     } catch (e) { console.error('[auth]', e.message); json(res, 500, { error: 'server error' }); }
   });
 }
@@ -59,7 +59,7 @@ function handleProfileApi(store, req, res) {
   if (!key) return json(res, 401, { error: 'bad token' });
   if (req.method === 'GET') {
     const p = store.get(key);
-    return json(res, 200, p ? { exists: true, ...publicProfile(p) } : { exists: false });
+    return json(res, 200, p ? { exists: true, ...publicProfile(p, store, key) } : { exists: false });
   }
   if (req.method === 'PUT') {
     let body = '';
@@ -69,7 +69,7 @@ function handleProfileApi(store, req, res) {
       const made = store.ensure(key, m);
       if (!made) return json(res, 503, { error: 'profile storage full' });
       const p = made.created ? made.profile : store.setPrefs(key, m);     // stats are never taken from the client
-      json(res, 200, { exists: true, created: made.created, ...publicProfile(p) });
+      json(res, 200, { exists: true, created: made.created, ...publicProfile(p, store, key) });
     });
     return;
   }
@@ -93,6 +93,7 @@ export function createServer(store = null, transport = null, partyLookup = null)
       const url = new URL(req.url, 'http://x'), urlPath = decodeURIComponent(url.pathname);
       if (transport && transport.handle(req, res, urlPath, url.searchParams)) return;
       if (urlPath === '/api/register' || urlPath === '/api/login' || urlPath === '/api/logout') { if (!store) return json(res, 404, { error: 'accounts disabled' }); return handleAuthApi(store, urlPath, req, res); }
+      if (urlPath === '/api/health') return json(res, 200, { ok: true, uptime: Math.round(process.uptime()) });
       if (urlPath === '/api/party') { if (!partyLookup) return json(res, 404, { error: 'parties disabled' }); return handlePartyApi(req, res, url.searchParams, partyLookup); }
       if (urlPath === '/api/leaderboard') { if (!store) return json(res, 404, { error: 'profiles disabled' }); return json(res, 200, store.leaderboard(50, store.keyOf(req.headers['x-token']))); }
       if (urlPath === '/api/profile') { if (!store) return json(res, 404, { error: 'profiles disabled' }); return handleProfileApi(store, req, res); }

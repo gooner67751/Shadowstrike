@@ -28,6 +28,10 @@ export function loadProfile() {
     stats: { ...DEFAULT_STATS, ...(saved.stats || {}) },
     rating: Number.isFinite(saved.rating) ? saved.rating : 1000,     // the server's copy is the real one
     games: Number.isFinite(saved.games) ? saved.games : 0,
+    peak: Number.isFinite(saved.peak) ? saved.peak : (Number.isFinite(saved.rating) ? saved.rating : 1000),
+    skin: typeof saved.skin === 'string' ? saved.skin : 'default',
+    ach: saved.ach && typeof saved.ach === 'object' ? saved.ach : {},
+    tags: Array.isArray(saved.tags) ? saved.tags : [],
   };
   saveProfile(profile);
   return profile;
@@ -74,7 +78,7 @@ export async function fetchServerProfile(profile) {
 /** Save name + loadout to the server (stats are never sent: only the server can change them). */
 export async function pushPrefs(profile) {
   try {
-    await fetch(apiUrl(), { method: 'PUT', headers: { 'X-Token': getToken(), 'Content-Type': 'application/json' }, body: JSON.stringify({ username: profile.username, loadout: profile.loadout }) });
+    await fetch(apiUrl(), { method: 'PUT', headers: { 'X-Token': getToken(), 'Content-Type': 'application/json' }, body: JSON.stringify({ username: profile.username, loadout: profile.loadout, skin: profile.skin }) });
     return true;
   } catch { return false; }
 }

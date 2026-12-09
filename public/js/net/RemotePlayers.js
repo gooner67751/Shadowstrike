@@ -1,5 +1,6 @@
 import { Dummy } from '../combat/Dummy.js';
 import { MAX_HP } from '../../../shared/pickups.js';
+import { getSkin, tagText } from '../../../shared/cosmetics.js';
 
 // The other players. Each one is drawn with the same body model as the training dummies, smoothed between
 // the server's snapshots. They are only *visuals* + cosmetic hit targets (for local tracers/impacts): the real
@@ -19,13 +20,15 @@ export class RemotePlayers {
       let r = this.map.get(s.id);
       if (!r) {
         const d = new Dummy(this.scene, { x: s.x, y: s.y, z: s.z, facing: 0 });
-        d.respawnDelay = Infinity; d.setName(s.name); d.health.max = d.health.hp = MAX_HP;
-        r = { id: s.id, d, tx: s.x, ty: s.y, tz: s.z, tyaw: s.yaw, hp: 100 };
+        d.respawnDelay = Infinity; d.setName(tagText(s.tg) + s.name); d.health.max = d.health.hp = MAX_HP; d.applySkin(getSkin(s.sk));
+        r = { id: s.id, d, tx: s.x, ty: s.y, tz: s.z, tyaw: s.yaw, hp: 100, sk: s.sk, tg: JSON.stringify(s.tg || []), name: s.name };
         r.target = { id: s.id, get alive() { return d.alive; }, getHitboxes: () => d.getHitboxes(), takeDamage: () => ({ killed: false, dealt: 0, hp: d.health.hp, max: 100 }) };
         this.map.set(s.id, r); this.targets.push(r.target);
         d.group.position.set(s.x, s.y, s.z);
       }
       r.tx = s.x; r.ty = s.y; r.tz = s.z; r.tyaw = s.yaw;
+      if (r.sk !== s.sk) { r.sk = s.sk; r.d.applySkin(getSkin(s.sk)); }
+      const tg = JSON.stringify(s.tg || []); if (tg !== r.tg || r.name !== s.name) { r.tg = tg; r.name = s.name; r.d.setName(tagText(s.tg) + s.name); }
       if (!!s.cr !== r.d.crouch) r.d.setCrouch(!!s.cr);
       if (r.hp !== s.hp || r.d.alive !== s.alive) { r.hp = s.hp; r.d.setHealth(s.hp, s.alive); }
     }

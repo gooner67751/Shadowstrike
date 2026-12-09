@@ -326,8 +326,9 @@ ok(A.pickupVis.map.size === 11, 'online: ammo crates, grenades and armor pieces 
   ok(await until(() => { run(0.05); return /DISCONNECTED/.test(els.prompt.textContent); }, 1000), 'lobby shows a disconnected notice');
   // and with no server at all: honest offline fallback
   globalThis.location = { protocol: 'http:', host: '127.0.0.1:1' };
+  const { Net: RealNet } = await import('../public/js/net/Net.js'); RealNet.quickMs = 1500; RealNet.patientMs = 3000;   // (a real player waits ~20 s before the offline fallback)
   A.enterMatch('deathmatch');
-  ok(await until(() => A.getDm() !== null, 4000) && /OFFLINE/.test(els['mode-label'].textContent), 'no server: falls back to labelled offline stand-ins');
+  ok(await until(() => A.getDm() !== null, 15000) && /OFFLINE/.test(els['mode-label'].textContent), 'no server: falls back to labelled offline stand-ins');
   A.enterLobby(); delete globalThis.location;
 }
 

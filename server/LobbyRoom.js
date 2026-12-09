@@ -14,7 +14,8 @@ export class LobbyRoom {
     if (this.players.size >= MAX_PLAYERS) { conn.close?.(1013); return { id: null }; }
     const id = 'l' + this.nextId++;
     const saved = this.store && info.token ? this.store.get(this.store.keyOf(info.token)) : null;
-    const p = { id, conn, name: cleanName(saved ? saved.username : info.name), primary: cleanLoadout(saved ? saved.loadout : info.loadout).primary, x: 0, y: 0, z: 20, yaw: 0, cr: false };
+    const cos = saved ? this.store.cosmetics(this.store.keyOf(info.token)) : { tags: [], skin: 'default' };
+    const p = { id, conn, tags: cos.tags, skin: cos.skin, name: cleanName(saved ? saved.username : info.name), primary: cleanLoadout(saved ? saved.loadout : info.loadout).primary, x: 0, y: 0, z: 20, yaw: 0, cr: false };
     this.players.set(id, p);
     conn.send(JSON.stringify({ t: 'welcome', id, mode: 'lobby', players: this._list() }));
     return p;
@@ -36,11 +37,11 @@ export class LobbyRoom {
     p.yaw = num(m.yaw, -10, 10); p.cr = !!m.cr;
   }
 
-  _list() { return [...this.players.values()].map((p) => ({ id: p.id, name: p.name, x: +p.x.toFixed(2), y: +p.y.toFixed(2), z: +p.z.toFixed(2), yaw: +p.yaw.toFixed(3), cr: p.cr, w: p.primary, hp: 250, alive: true })); }
+  _list() { return [...this.players.values()].map((p) => ({ id: p.id, name: p.name, tg: p.tags.length ? p.tags : undefined, sk: p.skin !== 'default' ? p.skin : undefined, x: +p.x.toFixed(2), y: +p.y.toFixed(2), z: +p.z.toFixed(2), yaw: +p.yaw.toFixed(3), cr: p.cr, w: p.primary, hp: 250, alive: true })); }
 
   tick(dt) {
     this.acc += dt; if (this.acc < SEND_EVERY) return; this.acc = 0;
-    if (this.players.size < 2) return;
+    if (this.players.size < 2) { this.idle = (this.idle || 0) + SEND_EVERY; if (this.idle >= 15 && this.players.size) { this.idle = 0; for (const p of this.players.values()) { try { p.conn.send(JSON.stringify({ t: 'lobby', players: this._list() })); } catch { /* closed */ } } } return; }   // a heartbeat so idle connections are not dropped by proxies
     const msg = JSON.stringify({ t: 'lobby', players: this._list() });
     for (const p of this.players.values()) { try { p.conn.send(msg); } catch { /* closed */ } }
   }

@@ -15,6 +15,7 @@ function ringTexture() {
 }
 let sharedRing = null;
 
+/** Player skins (see shared/cosmetics.js) are applied with applySkin(). */
 export class Dummy {
   /**
    * @param {THREE.Scene} scene
@@ -88,6 +89,15 @@ export class Dummy {
 
   setName(n) { this.nameText = n; this._drawLabel(); }
 
+  /** Dress the body in a skin: { body, limbs, head, glow?, alpha?, anim? }. */
+  applySkin(skin) {
+    this.skin = skin; const [legs, torso, armL, armR, head] = this.mats;
+    legs.color.setHex(skin.limbs); armL.color.setHex(skin.limbs); armR.color.setHex(skin.limbs);
+    torso.map = null; torso.color.setHex(skin.body); torso.needsUpdate = true; head.color.setHex(skin.head);
+    this.glow = skin.glow || 0;
+    for (const m of this.mats) { m.emissive.setHex(this.glow); m.emissiveIntensity = 1; m.transparent = (skin.alpha ?? 1) < 1; m.opacity = skin.alpha ?? 1; m.needsUpdate = true; }
+  }
+
   /** Mirror server-side health (remote players). */
   setHealth(hp, alive) {
     this.health.hp = hp; this.health.alive = alive;
@@ -132,6 +142,18 @@ export class Dummy {
     if (this.flash > 0) {
       this.flash = Math.max(0, this.flash - dt * 7);
       for (const m of this.mats) m.emissive.setRGB(this.flash * 0.9, this.flash * 0.1, this.flash * 0.05);
+      if (this.flash === 0 && this.glow) for (const m of this.mats) m.emissive.setHex(this.glow);   // the skin's glow comes back after the hit flash
+    }
+    // Animated skins
+    const sk = this.skin;
+    if (sk && sk.anim && this.flash <= 0) {
+      if (sk.anim === 'pulse') for (const m of this.mats) m.emissiveIntensity = 0.6 + 0.6 * Math.sin(now * 4);
+      else if (sk.anim === 'rainbow') {
+        const h = (now * 0.15) % 1, [legs, torso, armL, armR, head] = this.mats;
+        for (const m of [legs, armL, armR]) m.color.setHSL(h, 0.75, 0.4);
+        torso.color.setHSL((h + 0.12) % 1, 0.85, 0.6); head.color.setHSL((h + 0.5) % 1, 0.6, 0.85);
+        for (const m of this.mats) m.emissive.setHSL(h, 1, 0.22);
+      }
     }
   }
 }

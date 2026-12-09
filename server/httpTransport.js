@@ -1,12 +1,12 @@
 // Fallback transport for networks that block WebSockets (school / work wifi): the same game messages over plain HTTPS.
 //   POST /rt/open              -> { c }            a virtual connection (looks exactly like a WebSocket connection to the game)
 //   POST /rt/send?c=ID         body: [ {..}, .. ]  messages from the player
-//   GET  /rt/poll?c=ID         long poll: answers with the queued server messages (an array of JSON strings), or [] after ~20 s
+//   GET  /rt/poll?c=ID         long poll: answers with the queued server messages (an array of JSON strings), or [] after ~8 s
 //   POST /rt/close?c=ID
 import { EventEmitter } from 'node:events';
 import crypto from 'node:crypto';
 
-const POLL_HOLD_MS = 20000, COALESCE_MS = 30, IDLE_MS = 15000, MAX_QUEUE = 600, MAX_BODY = 64 * 1024, MAX_CONNS = 200;
+const POLL_HOLD_MS = 8000, COALESCE_MS = 30, IDLE_MS = 30000, MAX_QUEUE = 600, MAX_BODY = 64 * 1024, MAX_CONNS = 200;
 
 class PollConnection extends EventEmitter {
   constructor(id) { super(); this.id = id; this.queue = []; this.waiter = null; this.closed = false; this.seen = Date.now(); this.readyState = 1; }

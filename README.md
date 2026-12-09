@@ -107,7 +107,7 @@ Everyone in the lobby can see each other (name tag, position, crouch). The lobby
 Press **P** in the lobby (or the PRIVATE PARTY button on the menu) to host a Deathmatch or Gun Game party. The server makes a 5-character code (shown on the waiting screen) and friends enter it under JOIN WITH CODE; the code decides the mode. Parties use the normal rules (3 to start, 15 s join window, 6 max), are **unrated and give no stats**, and are deleted 30 s after the last player leaves. Server limit: 30 parties at once; code lookups are rate-limited per IP. Parties live in memory, so a server restart ends them.
 
 ## Waiting room = the arena
-Going into Deathmatch or Gun Game puts you straight into the map. While the room waits for players (and during the 15 s join window) you can run, jump, shoot and throw grenades at each other; dying just respawns you after 3 s. Nothing counts: no kills, no stats, no rating. When the round starts everybody is re-spawned with full health.
+Going into Deathmatch or Gun Game puts you straight into the map. While the room waits for players (and during the 15 s join window) you can run, jump, dash, shoot and throw grenades, but **nobody can be hurt** (bullets fly, grenades still push you, nothing counts: no damage, kills, stats or rating). When the round starts everybody is re-spawned with full health.
 
 ## Dash (replaces sprint)
 Press **E** (rebindable) to dash: about 4 m at 19 m/s, 1.5 s cooldown. It goes in the direction of your movement keys (no keys = where you look). In the air a dash follows your view, so jump + dash while looking up dashes upwards. The server allows one dash per 1.2 s and gives that move the fast-move speed limit.
@@ -123,3 +123,24 @@ Spread counts you as "in the air" only after 0.15 s without ground contact (or a
 
 ## Live chat
 Press **Enter** anywhere (lobby, Deathmatch, Gun Game, private parties, even while waiting or dead) to open the chat box, Enter again to send, Esc to cancel, Up/Down arrows recall your last messages. Chat goes to the room you are in: everybody in the lobby, or everybody in your match / party; parties stay private. The server (`server/chat.js`) cleans each message (120 characters max, control characters removed), allows a burst of 4 then one message per 1.2 s, and drops an immediate repeat. Messages are shown as plain text only. The Sandbox is offline, so chat tells you it is not connected there. There is no profanity filter or moderation yet.
+
+## Spectating
+When you die you immediately watch the player who killed you, then whoever killed them, and so on. There is no text in the middle of the screen: only a small `< Name >` bar at the bottom. Click the arrows (when the mouse is free) or, with the mouse captured, **left click / right arrow = next**, **right click / left arrow = previous** (a locked mouse cannot click buttons). Works in Deathmatch and Gun Game (where you respawn after 3 s).
+
+## Chat filter
+`server/filter.js` stars out swear words, also disguised ones (`f.u.c.k`, `sh1t`, `fuuuck`), but leaves innocent words alone (class, assassin, Scunthorpe). Usernames are checked too. It is a word list, so it is never perfect; extend `STRONG` / `WHOLE` in that file.
+
+## Skins, achievements and tags
+Open **SKINS & TAGS** in the lobby menu. 12 skins (`shared/cosmetics.js`), the harder the unlock the cooler the skin:
+Recruit (default), Sunset (10 kills), Cobalt (rating 1100), Verdant (win a match), Crimson (1300), Hunter (5 headshot kills in one match), Frost (win a Deathmatch round without taking damage, glows), Gold (1500), Voltage (win a Gun Game match, pulses), Obsidian (1800), Phantom (win a whole Deathmatch without taking ANY damage, see-through), Prism (2200, rainbow).
+Rating skins use your *peak* rating, so losing points never takes a skin away. Achievements are tracked by the server only (never the client) and only for saved accounts in public matches: parties award nothing. Others see your skin on your character; you play in first person, so you only see yours in the menu.
+
+Name tags (shown on the nameplate, in chat and in the spectate bar; at most 2): **[DEV]**, **[LEGEND]** (rating 2200+), **[ELITE]** (1800+), **[PRO]** (1500+), **[GHOST]** (won a Deathmatch without damage), **[OG]** (account created before `OG_UNTIL`, default 2027-02-01). Guests get no tags.
+Set these on Render (Environment): `DEV_USERS` = your username (comma separated for several; register that account first so nobody else takes the name) and optionally `OG_UNTIL` = `2027-01-15` (any date).
+
+## Connection troubleshooting
+The client tries WebSocket first, then HTTPS requests, and now **keeps trying for up to ~75 s** when the server answers with errors or not at all (the free Render plan *sleeps after 15 minutes without visitors* and takes up to a minute to wake: if the page came from a cache, that looks exactly like "online is offline"). The screen says "WAKING UP THE SERVER" meanwhile. If it still fails, the label shows why, e.g. `websocket: blocked, https: no answer`. Three situations, and what they mean:
+1. **The site will not open at all**: the network's web filter blocks the `onrender.com` address. Code cannot fix this. A custom domain (cheap, then point it at Render) usually gets through filters.
+2. **The site opens but online is offline**: usually the sleeping server above. Keep it awake by pinging `https://YOUR-APP.onrender.com/api/health` every 10 minutes (free: UptimeRobot, cron-job.org).
+3. **Everything works.**
+Requests now have time limits, the HTTPS fallback survives lost requests (join / chat messages are re-sent) and its long polls answer every 8 s so filters that cut long requests do not break it.

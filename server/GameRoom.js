@@ -3,6 +3,7 @@
 // detection (shared resolveShot against the exported arena geometry). Clients only send their position, aim and
 // button state; they can never say "I hit X" or "I have 999 HP".
 import { handleChat } from './chat.js';
+import { ACHIEVEMENTS, SKINS, skinUnlocked } from '../shared/cosmetics.js';
 import { Deathmatch, assignSpawns } from '../shared/modes/Deathmatch.js';
 import { ProfileStore, publicProfile } from './ProfileStore.js';
 import { GunGame } from '../shared/modes/GunGame.js';
@@ -26,7 +27,7 @@ export const GG_RESPAWN = 3;         // seconds before a Gun Game player comes b
 export const EYE = { stand: 1.65, crouch: 1.0 };
 
 export function cleanName(n) {
-  const s = String(n ?? '').replace(/[^\x20-\x7e]/g, '').trim().slice(0, 16);
+  const s = String(n ?? '').replace(/[^\x20-\x7e]/g, '').replace(/[\[\]<>]/g, '').trim().slice(0, 16);
   return s || 'Player';
 }
 export function cleanLoadout(lo = {}) {
@@ -45,6 +46,7 @@ class ServerPlayer {
     this.hp = MAX_HP; this.armor = 0; this.alive = false; this.respawnAt = 0; this.key = null; this.playAcc = 0;
     this.slots = { 1: null, 2: null, 3: null, 4: null }; this.slot = 1; this.heal = null;
     this.in = { trig: false, ads: false, dir: [0, 0, -1], want: 0, reload: false };
+    this.tags = []; this.skin = 'default'; this.roundDmg = 0; this.matchDmg = 0; this.hsKills = 0;
     this.adsT = 0; this.bloom = 0; this.boostUntil = 0; this.speedRatio = 0; this.lastInAt = 0; this.eye = EYE.stand; this.mv = null;
   }
   get position() { return { x: this.pos[0], y: this.pos[1], z: this.pos[2] }; }
@@ -54,7 +56,7 @@ class ServerPlayer {
     amount = Math.min(amount, MAX_HIT);                                              // no single hit can be bigger than the strongest real one
     if (!this.alive || amount <= 0) return { killed: false, dealt: 0, hp: this.hp };
     const dealt = Math.min(this.hp, amount);
-    this.hp -= dealt;
+    this.hp -= dealt; this.roundDmg += dealt; this.matchDmg += dealt;        // (achievements: "no damage taken")
     if (this.hp <= 0) { this.hp = 0; this.alive = false; return { killed: true, dealt, hp: 0 }; }
     return { killed: false, dealt, hp: this.hp };
   }
@@ -93,7 +95,7 @@ export class GameRoom {
   get size() { return this.players.size; }
   _broadcast(obj, except = null) { for (const p of this.players.values()) if (p !== except) p.send(obj); }
 
-  /** Players can move and shoot while the round is live, and also while waiting for players (free roam: nothing counts). */
+  /** Players can move and shoot while the round is live, and also while waiting for players (free roam: you can move, shoot and throw, but nobody can be hurt). */
   _playing() { return this.dm.phase === 'live' || this.dm.phase === 'waiting'; }
   get _roam() { return this.dm.phase === 'waiting'; }
 
@@ -106,6 +108,7 @@ export class GameRoom {
     const saved = key ? this.store.ensure(key, { username: info.name, loadout: info.loadout })?.profile : null;
     const p = new ServerPlayer(id, cleanName(saved ? saved.username : info.name), cleanLoadout(saved ? saved.loadout : info.loadout), conn);
     p.key = saved && !this.party ? key : null;                  // party members keep their name, but nothing they do is rated or saved
+    if (saved) { const c = this.store.cosmetics(key); p.tags = c.tags; p.skin = c.skin; }   // tags and skin come from the saved account, never from the client
     this.players.set(id, p);
     this.dm.addParticipant(id, p.name);
     const ph = this.dm.phase;
@@ -255,7 +258,7 @@ export class GameRoom {
 
   _snapPlayers() {
     return [...this.players.values()].map((p) => ({
-      id: p.id, name: p.name, x: +p.pos[0].toFixed(3), y: +p.pos[1].toFixed(3), z: +p.pos[2].toFixed(3),
+      id: p.id, name: p.name, tg: p.tags.length ? p.tags : undefined, sk: p.skin !== 'default' ? p.skin : undefined, x: +p.pos[0].toFixed(3), y: +p.pos[1].toFixed(3), z: +p.pos[2].toFixed(3),
       yaw: +p.yaw.toFixed(3), pitch: +p.pitch.toFixed(3), cr: p.crouch ? 1 : 0, hp: Math.ceil(p.hp), alive: p.alive,
       w: p.slots[p.slot]?.def.id ?? null,
     }));
@@ -340,6 +343,7 @@ export class GameRoom {
     }
     this._broadcast({ t: 'shot', id: p.id, o: origin.map((v) => +v.toFixed(2)), ends, w: def.id }, p);
 
+    if (roam) return;                                            // waiting room: shots fly, nobody gets hurt
     for (const [target, a] of per) {
       const res = target.takeDamage(a.damage);
       if (res.dealt <= 0) continue;
@@ -354,8 +358,8 @@ export class GameRoom {
   /** Explosion / fire damage (grenades). Same bookkeeping as a bullet kill. */
   _blast(victimId, amount, ownerId, kind) {
     const target = this.players.get(victimId), owner = this.players.get(ownerId);
-    if (!target || !target.alive || !this._playing()) return;
-    const roam = this._roam;
+    if (!target || !target.alive || this.dm.phase !== 'live') return;     // (waiting room: grenades still push you around, but never hurt)
+    const roam = false;
     const res = target.takeDamage(amount);
     if (res.dealt <= 0) return;
     const name = GRENADE_NAMES[kind] || kind;
@@ -393,15 +397,44 @@ export class GameRoom {
     const result = rateMatch(rated);
     for (const r of rated) {
       const { delta, rating } = result.get(r.id);
+      const before = this.store.get(r.key)?.peak || 0;
       const now = this.store.applyRating(r.key, rating);
+      if (!r.left && now.peak > before) { const sk = SKINS.filter((s) => s.req?.rating && s.req.rating > before && s.req.rating <= now.peak).map((s) => s.id); if (sk.length) this.players.get(r.id)?.send({ t: 'unlock', skins: sk }); const pl = this.players.get(r.id); if (pl) pl.tags = this.store.cosmetics(r.key).tags; }
       if (!r.left) this.players.get(r.id)?.send({ t: 'rating', rating: now.rating, games: now.games, delta, place: r.place, of: rated.length, rounds: r.rounds, forfeit: forfeit || undefined });
     }
   }
 
+  /** Achievement rules, checked on every game event. */
+  _achievements(e) {
+    const P = (id) => this.players.get(id);
+    if (e.type === 'elimination' && e.killerId && e.killerId !== e.victimId) {
+      const k = P(e.killerId);
+      if (k && e.headshot && ++k.hsKills >= 5) this._award(k, 'hunter');
+    } else if (e.type === 'roundEnd' && e.winnerId != null && !this.gg) {
+      const w = P(e.winnerId); if (w && w.roundDmg === 0) this._award(w, 'flawless_round');
+    } else if (e.type === 'matchEnd' && e.winnerId != null && this.gg) {
+      this._award(P(e.winnerId), 'gg_win'); this._award(P(e.winnerId), 'match_win');
+      for (const p of this.players.values()) p.hsKills = 0;
+    } else if (e.type === 'seriesEnd' && e.winnerId != null && !this.gg) {
+      const w = P(e.winnerId); this._award(w, 'match_win'); if (w && w.matchDmg === 0) this._award(w, 'untouchable');
+      for (const p of this.players.values()) { p.hsKills = 0; p.matchDmg = 0; }
+    }
+    if (e.type === 'roundCountdown') for (const p of this.players.values()) p.roundDmg = 0;
+  }
+
   _flush() { this._flushWith(this.dm.update(0)); }
+
+  /** Give a saved player an achievement (once) and tell them which skins that unlocks. */
+  _award(p, id) {
+    if (!p || !p.key || !this.store.award(p.key, id)) return;
+    const prof = this.store.get(p.key), skins = SKINS.filter((s) => s.req?.ach === id && skinUnlocked(s, prof)).map((s) => s.id);
+    const c = this.store.cosmetics(p.key); p.tags = c.tags;
+    p.send({ t: 'unlock', ach: id, skins });
+  }
 
   _recordEvent(e) {
     if (!this.store) return;
+    this._achievements(e);
     if (e.type === 'elimination') {
       if (e.killerId) this._stat(this.players.get(e.killerId), { kills: 1, xp: 10 });
       if (!e.left) this._stat(this.players.get(e.victimId), { deaths: 1 });

@@ -1,4 +1,6 @@
 // SHADOWSTRIKE client bootstrap + game loop (M2: combat).
+import { SkinsUI } from './ui/SkinsUI.js';
+import { ACHIEVEMENTS, getSkin } from '../../shared/cosmetics.js';
 import { Chat } from './ui/Chat.js';
 import * as THREE from 'three';
 import { GameRenderer } from './core/Renderer.js';
@@ -149,17 +151,19 @@ try {
   const spec = new Spectator(), specTmp = new THREE.Vector3();
   const othersKnown = () => [...remote.map.keys()], othersAlive = () => [...remote.map.values()].filter((r) => r.d.alive).map((r) => r.id);
   let specShown = null, specLmb = false, specRmb = false;
+  for (const [id, dir] of [['spec-prev', -1], ['spec-next', 1]]) $(id).addEventListener('click', (e) => { e.stopPropagation(); if (dead && net) { spec.cycle(dir, net.id, othersAlive()); specShown = null; } });
   /** Online deathmatch: a dead player follows their killer (then the killer's killer...) in a chase view. */
   function spectateCam() {
-    if (!dead || !net || netMode !== 'deathmatch') { specShown = null; return; }
+    if (!dead || !net) { specShown = null; return; }
     spec.ensure(net.id, othersKnown(), othersAlive());
-    const r = spec.target && remote.map.get(spec.target); if (!r) return;
+    const r = spec.target && remote.map.get(spec.target);
+    $('specbar').classList.toggle('can', !!r); if (!r) return;
     const g = r.d.group.position, yaw = r.tyaw ?? 0, back = [Math.sin(yaw), Math.cos(yaw)];
     const head = [g.x, g.y + (r.d.crouch ? 1.2 : 1.6), g.z];
     let dist = 3.4; const hit = arena.world.raycast(head, [back[0], 0.25, back[1]], dist); if (hit && hit.dist < dist) dist = Math.max(0.6, hit.dist - 0.3);
     gfx.camera.position.set(head[0] + back[0] * dist, head[1] + 0.25 * dist, head[2] + back[1] * dist);
     gfx.camera.lookAt(head[0], head[1] - 0.1, head[2]);
-    if (specShown !== spec.target) { specShown = spec.target; hud.setDead(true, 0, `Spectating ${r.d.nameText || 'a player'}  -  click / E: next player, right click / Q: previous`); }
+    if (specShown !== spec.target) { specShown = spec.target; $('spec-name').textContent = r.d.nameText || 'Player'; }
   }
   const view = { pitch: 0, yaw: 0, roll: 0, y: 0 };   // extra camera offsets (recoil is added on top)
   let flinchRoll = 0, flinchPitch = 0;
@@ -338,6 +342,11 @@ try {
     onClose: () => { input.keys.clear(); },
   });
 
+  // ---- Skins & tags ----
+  const skinsUI = new SkinsUI({ root: $('skins'), grid: $('skins-grid'), tagsEl: $('skins-tags'), close: $('skins-close'), profile,
+    onEquip: () => { saveProfile(profile); pushPrefs(profile); } });
+  $('skins-open').addEventListener('click', (e) => { e.stopPropagation(); document.exitPointerLock?.(); skinsUI.show(); });
+
   // ---- Private party panel ----
   const partyEl = $('party'), partyCode = $('party-code'), partyErr = $('party-error');
   function showParty() { partyErr.textContent = ''; partyEl.classList.add('open'); document.exitPointerLock?.(); try { partyCode.focus(); } catch { /* ignore */ } }
@@ -390,6 +399,7 @@ try {
     profile.username = sp.username; isGuest = sp.guest !== false; renderAcct();
     Object.assign(profile.loadout, sp.loadout); Object.assign(profile.stats, sp.stats);
     if (Number.isFinite(sp.rating)) { profile.rating = sp.rating; profile.games = sp.games || 0; }
+    profile.peak = Number.isFinite(sp.peak) ? sp.peak : profile.rating; profile.skin = sp.skin || 'default'; profile.ach = sp.ach || {}; profile.tags = sp.tags || [];
     saveProfile(profile); serverProfile = true;
     if (isGuest && !askedAuth) { askedAuth = true; let g = false; try { g = !!sessionStorage.getItem('as.guest'); } catch { /* ignore */ } if (!g) showAuth('login'); }
     if (mode === 'lobby') { lobby.setStats(profile.stats, profile.rating, profile.games); lobby.setLoadout(profile.loadout); lobby.setUsername(profile.username); $('name-card').textContent = profile.username; }
@@ -411,11 +421,15 @@ try {
     stopLobbyNet(); const gen = lobbyGen; let n;
     try { n = new Net(); } catch { return; }
     n.on('lobby', (m) => lobbyRemote.sync(m.players, n.id));
-    n.connect({ mode: 'lobby', name: profile.username, loadout: profile.loadout, token: getToken() }).then((w) => {
+    let said = false;
+    n.connectRetry({ mode: 'lobby', name: profile.username, loadout: profile.loadout, token: getToken() }, {
+      stillWanted: () => gen === lobbyGen && mode === 'lobby',
+      onStatus: (attempt, secs, slow) => { if (!said && (slow || secs > 6)) { said = true; chat.system('CONNECTING... THE FREE SERVER SLEEPS WHEN IDLE AND CAN TAKE UP TO A MINUTE TO WAKE UP.'); } },
+    }).then((w) => {
       if (gen !== lobbyGen || mode !== 'lobby') { n.close(); return; }
-      lobbyNet = n; lobbyRemote.sync(w.players || [], n.id); chat.myId = n.id; n.on('chat', (m) => chat.receive(m)); chat.system('LOBBY CHAT: EVERYONE IN THE LOBBY SEES WHAT YOU TYPE. PRESS ENTER TO TALK.');
+      lobbyNet = n; if (!serverProfile) syncProfile(); lobbyRemote.sync(w.players || [], n.id); chat.myId = n.id; n.on('chat', (m) => chat.receive(m)); chat.system('LOBBY CHAT: EVERYONE IN THE LOBBY SEES WHAT YOU TYPE. PRESS ENTER TO TALK.');
       n.on('close', () => { if (lobbyNet === n) { lobbyNet = null; lobbyRemote.clear(); setTimeout(() => { if (mode === 'lobby' && !lobbyNet) startLobbyNet(); }, 3000); } });
-    }).catch(() => { /* server not reachable: lobby stays empty */ });
+    }).catch(() => { if (gen === lobbyGen && mode === 'lobby') { chat.system(`CAN'T REACH THE ONLINE LOBBY (${Net.diagText()}). RETRYING...`); setTimeout(() => { if (gen === lobbyGen && mode === 'lobby' && !lobbyNet) startLobbyNet(); }, 8000); } });
   }
 
   function enterLobby() {
@@ -475,7 +489,10 @@ try {
     netMode = which;
     weapons.targets = remote.targets; dmFrozen = true;
     $('mode-label').textContent = `${MODES[which].name}  -  connecting to server...`;
-    n.connect({ mode: which, name: profile.username, loadout: profile.loadout, token: getToken(), ...(party ? { party } : {}) }).then((w) => {
+    n.connectRetry({ mode: which, name: profile.username, loadout: profile.loadout, token: getToken(), ...(party ? { party } : {}) }, {
+      stillWanted: () => gen === netGen,
+      onStatus: (attempt, secs, slow) => { $('mode-label').textContent = `${MODES[which].name}  -  ${slow ? 'WAKING UP THE SERVER (FREE HOSTING SLEEPS WHEN IDLE)' : 'CONNECTING'}... ${secs}s`; },
+    }).then((w) => {
       if (gen !== netGen || mode !== 'match') { n.close(); return; }
       net = n; onlineState = w.state; dmFrozen = w.state.phase === 'countdown';
       $('mode-label').textContent = `${MODES[which].name}  -  ${party ? 'PARTY' : 'ONLINE'}${n.transport === 'http' ? ' (COMPAT MODE)' : ''}`;
@@ -488,7 +505,7 @@ try {
       if (e && e.message === 'busy') { enterLobby(); hud.toast('TOO MANY PARTIES RIGHT NOW. TRY AGAIN SOON', 3500); return; }
       if (party) { enterLobby(); hud.toast('COULD NOT REACH THE SERVER FOR A PARTY', 3500); return; }
       if (e && e.message === 'full') { enterLobby(); hud.toast('THAT MATCH IS FULL (6 PLAYERS MAX)', 3000); return; }
-      dmFrozen = false; offline('server unreachable');
+      dmFrozen = false; offline(`server unreachable: ${Net.diagText()}`);
     });
   }
 
@@ -499,7 +516,7 @@ try {
       dead = false; deathT = 0; healLeft = 0; health.reset(); hud.setDead(false); spec.reset();
       weapons.setLoadout(m.loadout, t()); weapons.recoil.reset();
     });
-    n.on('spectate', () => { dead = true; deathAt = t(); deathT = 0; spec.start(null, n.id, othersKnown(), othersAlive()); hud.setDead(true, 0, 'Joined mid-round - spectating until the next round'); });
+    n.on('spectate', () => { dead = true; deathAt = t(); deathT = 0; spec.start(null, n.id, othersKnown(), othersAlive()); hud.setDead(true, 0, 'JOINED MID-ROUND. WATCHING UNTIL THE NEXT ROUND'); });
     n.on('hp', (m) => {
       if (m.hp < health.hp) { hud.damageFlash(clamp(0.35 + (health.hp - m.hp) / 60, 0.35, 1)); flinchRoll = (Math.random() - 0.5) * 0.12; flinchPitch = 0.03; sfx.hurt(); }
       if (m.ev) hud.toast('ARMOR BLOCKED', 700);
@@ -523,7 +540,12 @@ try {
     });
     n.on('correct', (m) => { player.pos[0] = m.x; player.pos[1] = m.y; player.pos[2] = m.z; player.vel[0] = player.vel[1] = player.vel[2] = 0; });
     n.on('profile', (m) => { Object.assign(profile.stats, m.stats); saveProfile(profile); });
-    n.on('rating', (m) => { profile.rating = m.rating; profile.games = m.games; saveProfile(profile); ratingNote = `RATING ${m.rating} (${m.delta >= 0 ? '+' : ''}${m.delta})  -  PLACE ${m.place}/${m.of}  -  ${m.rounds ?? 0} ${seriesLabel()} WON`; });
+    n.on('unlock', (m) => {
+      if (m.ach) { profile.ach[m.ach] = Date.now(); hud.toast(`ACHIEVEMENT: ${ACHIEVEMENTS[m.ach]?.name || m.ach}`, 4000); }
+      for (const id of m.skins || []) hud.toast(`SKIN UNLOCKED: ${getSkin(id).name.toUpperCase()} (SKINS & TAGS IN THE LOBBY MENU)`, 5000);
+      saveProfile(profile);
+    });
+    n.on('rating', (m) => { profile.rating = m.rating; profile.games = m.games; profile.peak = Math.max(profile.peak || 0, m.rating); saveProfile(profile); ratingNote = `RATING ${m.rating} (${m.delta >= 0 ? '+' : ''}${m.delta})  -  PLACE ${m.place}/${m.of}  -  ${m.rounds ?? 0} ${seriesLabel()} WON`; });
     n.on('weapon', (m) => { weapons.setWeapon(1, m.id, t()); weapons.setWeapon(2, null, t()); if (weapons.slot !== 1) weapons.switchTo(1, t()); weapons.refillAll(); });
     n.on('ev', (m) => {
       const e = m.e;
@@ -635,7 +657,7 @@ try {
   function die(now) {
     dead = true; deathAt = now; deathT = 0; healLeft = 0; hud.blindT = 0;
     sfx.death();
-    if (net) { netMode === 'gungame' || onlineState?.phase === 'waiting' ? hud.setDead(true, RESPAWN_SECONDS) : hud.setDead(true, 0, 'Spectating until the round ends'); }
+    if (net) { netMode === 'gungame' || onlineState?.phase === 'waiting' ? hud.setDead(true, RESPAWN_SECONDS) : hud.setDead(true, 0, 'LEFT / RIGHT CLICK OR THE ARROW KEYS SWITCH PLAYER'); }
     else if (gg) { profile.stats.deaths++; saveProfile(profile); gg.recordKill(null, ME_ID); hud.setDead(true, RESPAWN_SECONDS); }
     else if (dm) { profile.stats.deaths++; saveProfile(profile); dm.recordKill(null, ME_ID); hud.setDead(true, 0, 'Spectating until the round ends'); }
     else hud.setDead(true, RESPAWN_SECONDS);
@@ -698,10 +720,10 @@ try {
         player.rotate(rem.dYaw, rem.dPitch);
       }
 
-      // ---- spectating: click / E / right arrow = next player alive, right click / Q / left arrow = previous ----
-      if (dead && net && netMode === 'deathmatch') {
+      // ---- spectating: the < NAME > bar at the bottom; with the mouse captured, left click / right arrow = next player, right click / left arrow = previous ----
+      if (dead && net) {
         const l = input.mouseButtons.has(0), r = input.mouseButtons.has(2);
-        const next = (l && !specLmb) || input.wasPressed('KeyE') || input.wasPressed('ArrowRight'), prev = (r && !specRmb) || input.wasPressed('KeyQ') || input.wasPressed('ArrowLeft');
+        const next = (l && !specLmb) || input.wasPressed('ArrowRight'), prev = (r && !specRmb) || input.wasPressed('ArrowLeft');
         specLmb = l; specRmb = r;
         if (next !== prev) { spec.cycle(next ? 1 : -1, net.id, othersAlive()); specShown = null; }
       } else { specLmb = input.mouseButtons.has(0); specRmb = input.mouseButtons.has(2); }

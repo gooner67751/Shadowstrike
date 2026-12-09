@@ -60,7 +60,10 @@
     <div id="dm-banner"></div>
     <div id="scoreboard"></div>
 
-    <div id="death"><h2>ELIMINATED</h2><p id="death-sub"></p></div>
+    <div id="death">
+      <div id="specbar"><button type="button" id="spec-prev" aria-label="Previous player">&#9664;</button><b id="spec-name"></b><button type="button" id="spec-next" aria-label="Next player">&#9654;</button></div>
+      <p id="death-sub"></p>
+    </div>
 
     <div id="dev">
       <h4>SANDBOX TOOLS</h4>
@@ -118,6 +121,15 @@
     </form>
   </div>
 
+  <!-- ===== Skins and tags ===== -->
+  <div id="skins">
+    <div class="skins-panel">
+      <div class="lo-head"><h2>SKINS &amp; TAGS</h2><button id="skins-close">CLOSE</button></div>
+      <div id="skins-grid"></div>
+      <div id="skins-tags"></div>
+    </div>
+  </div>
+
   <!-- ===== Live chat (works in the lobby and in every online mode) ===== -->
   <div id="chat">
     <div id="chat-log"></div>
@@ -148,6 +160,7 @@
       <p id="acct-line"></p>
       <button id="acct-btn">LOG IN</button>
       <button id="party-open">PRIVATE PARTY (P)</button>
+      <button id="skins-open">SKINS &amp; TAGS</button>
       <button id="open-settings">SETTINGS</button>
       <button id="fullscreen">FULLSCREEN (F11)</button>
       <button id="to-lobby">RETURN TO LOBBY</button>
