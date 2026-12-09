@@ -46,13 +46,13 @@ class ServerPlayer {
     this.hp = MAX_HP; this.armor = 0; this.alive = false; this.respawnAt = 0; this.key = null; this.playAcc = 0;
     this.slots = { 1: null, 2: null, 3: null, 4: null }; this.slot = 1; this.heal = null;
     this.in = { trig: false, ads: false, dir: [0, 0, -1], want: 0, reload: false };
-    this.tags = []; this.skin = 'default'; this.roundDmg = 0; this.matchDmg = 0; this.hsKills = 0;
+    this.dev = false; this.nukeReadyAt = 0; this.tags = []; this.skin = 'default'; this.roundDmg = 0; this.matchDmg = 0; this.hsKills = 0;
     this.adsT = 0; this.bloom = 0; this.boostUntil = 0; this.speedRatio = 0; this.lastInAt = 0; this.eye = EYE.stand; this.mv = null;
   }
   get position() { return { x: this.pos[0], y: this.pos[1], z: this.pos[2] }; }
   getHitboxes() { return playerHitboxes(this.pos[0], this.pos[1], this.pos[2], this.crouch); }
   takeDamage(amount) {
-    if (!Number.isFinite(amount)) return { killed: false, dealt: 0, hp: this.hp };   // a broken number never becomes damage
+    if (this.dev || !Number.isFinite(amount)) return { killed: false, dealt: 0, hp: this.hp };   // the developer is invulnerable; a broken number never becomes damage
     amount = Math.min(amount, MAX_HIT);                                              // no single hit can be bigger than the strongest real one
     if (!this.alive || amount <= 0) return { killed: false, dealt: 0, hp: this.hp };
     const dealt = Math.min(this.hp, amount);
@@ -108,7 +108,7 @@ export class GameRoom {
     const saved = key ? this.store.ensure(key, { username: info.name, loadout: info.loadout })?.profile : null;
     const p = new ServerPlayer(id, cleanName(saved ? saved.username : info.name), cleanLoadout(saved ? saved.loadout : info.loadout), conn);
     p.key = saved && !this.party ? key : null;                  // party members keep their name, but nothing they do is rated or saved
-    if (saved) { const c = this.store.cosmetics(key); p.tags = c.tags; p.skin = c.skin; }   // tags and skin come from the saved account, never from the client
+    if (saved) { const c = this.store.cosmetics(key); p.tags = c.tags; p.skin = c.skin; p.dev = this.store.isDev(key); }   // tags and skin come from the saved account, never from the client
     this.players.set(id, p);
     this.dm.addParticipant(id, p.name);
     const ph = this.dm.phase;
@@ -170,6 +170,19 @@ export class GameRoom {
     if (!p || !m || typeof m !== 'object') return;
     if (m.t === 'in') this._input(p, m);
     else if (m.t === 'ping') p.send({ t: 'pong', c: m.c });
+    else if (m.t === 'nuke' && p.dev && this.time >= p.nukeReadyAt) {   // developer power: kills everybody else in the room
+      p.nukeReadyAt = this.time + 8;
+      this._broadcast({ t: 'nuke', by: p.id, name: p.name });
+      if (this.dm.phase === 'live') {
+        for (const t of this.players.values()) {
+          if (t === p || !t.alive) continue;
+          const res = t.takeDamage(MAX_HIT); if (res.dealt <= 0) continue;
+          t.send({ t: 'hp', hp: 0, from: p.id, head: false, ev: 0 }); t.respawnAt = this.time + GG_RESPAWN;
+          if (res.killed) this.dm.recordKill(p.id, t.id, { weapon: 'NUKE', headshot: false });
+        }
+        this._flush();
+      }
+    }
     else if (m.t === 'chat') {                                  // live chat: everyone in this room (match, waiting room or party)
       const r = handleChat(p, m);
       if (r.error) p.send({ t: 'chat', sys: true, text: r.error });
@@ -193,6 +206,7 @@ export class GameRoom {
     p.in.trig = !!m.trig; p.in.ads = !!m.ads;
     if (m.dash && this.time >= (p.dashReadyAt || 0)) { p.dashReadyAt = this.time + DASH_COOLDOWN; p.boostUntil = Math.max(p.boostUntil, this.time + 0.5); }   // a dash: allow the fast move
     if (m.reload) p.in.reload = true;
+    if (p.dev && m.fly) p.boostUntil = Math.max(p.boostUntil, this.time + 0.5);          // developer: flying is allowed
     const w = num(m.slot, 0, 4); if (w) p.in.want = Math.round(w);
 
     // movement is client-side (smooth to play) but fully validated here: speed, walls, flying (shared/movement.js)
@@ -274,6 +288,7 @@ export class GameRoom {
   }
 
   _stepWeapons(p, dt) {
+    if (p.dev) for (const ws of Object.values(p.slots)) if (ws && Number.isFinite(ws.def.mag)) { ws.mag = ws.def.mag; if (Number.isFinite(ws.def.reserve)) ws.reserve = ws.def.reserve; }   // developer: unlimited ammo
     const now = this.time;
     if (p.in.want && p.in.want !== p.slot && p.slots[p.in.want]) {
       p.slots[p.slot].cancelReload(); p.charging = false; p.charge = 0; p.slot = p.in.want; p.adsT = 0; p.bloom = 0; p.slots[p.slot].equip(now);

@@ -342,6 +342,8 @@ try {
     onClose: () => { input.keys.clear(); },
   });
 
+  const isDev = () => Array.isArray(profile.tags) && profile.tags.includes('DEV');
+
   // ---- Skins & tags ----
   const skinsUI = new SkinsUI({ root: $('skins'), grid: $('skins-grid'), tagsEl: $('skins-tags'), close: $('skins-close'), profile,
     onEquip: () => { saveProfile(profile); pushPrefs(profile); } });
@@ -540,6 +542,11 @@ try {
     });
     n.on('correct', (m) => { player.pos[0] = m.x; player.pos[1] = m.y; player.pos[2] = m.z; player.vel[0] = player.vel[1] = player.vel[2] = 0; });
     n.on('profile', (m) => { Object.assign(profile.stats, m.stats); saveProfile(profile); });
+    n.on('nuke', (m) => {
+      const f = $('nuke'); if (f) { f.classList.remove('go'); void f.offsetWidth; f.classList.add('go'); }
+      sfx.boom('frag', 1); hud.toast(`${m.name} HAS USED THE NUKE`, 3500);
+    });
+    if (isDev()) hud.toast('DEVELOPER: V = FLY, N = NUKE, INFINITE AMMO, CANNOT DIE', 5000);
     n.on('unlock', (m) => {
       if (m.ach) { profile.ach[m.ach] = Date.now(); hud.toast(`ACHIEVEMENT: ${ACHIEVEMENTS[m.ach]?.name || m.ach}`, 4000); }
       for (const id of m.skins || []) hud.toast(`SKIN UNLOCKED: ${getSkin(id).name.toUpperCase()} (SKINS & TAGS IN THE LOBBY MENU)`, 5000);
@@ -728,6 +735,13 @@ try {
         if (next !== prev) { spec.cycle(next ? 1 : -1, net.id, othersAlive()); specShown = null; }
       } else { specLmb = input.mouseButtons.has(0); specRmb = input.mouseButtons.has(2); }
 
+      // ---- developer powers (the server only honours them for the developer account) ----
+      if (isDev() && net && !dead) {
+        if (input.wasPressed('KeyV')) { player.flying = !player.flying; hud.toast(player.flying ? 'FLIGHT ON  (V TO LAND, SPACE UP, CTRL DOWN)' : 'FLIGHT OFF', 1800); }
+        if (input.wasPressed('KeyN')) net.send({ t: 'nuke' });
+        const ws = weapons.current; if (ws && ws.def && Number.isFinite(ws.def.mag)) { ws.mag = ws.def.mag; if (Number.isFinite(ws.def.reserve)) ws.reserve = ws.def.reserve; }   // unlimited ammo
+      } else if (player.flying && !isDev()) player.flying = false;
+
       // ---- dev keys ----
       if (!dm && !gg && !net) {
         if (input.wasPressed('KeyP')) cycleWeapon(1, PRIMARIES, now);
@@ -800,7 +814,7 @@ try {
         if (netTimer >= (trigger ? 1 / 90 : 1 / 30)) {
           netTimer = 0;
           net.send({ t: 'in', x: +player.pos[0].toFixed(3), y: +player.pos[1].toFixed(3), z: +player.pos[2].toFixed(3), yaw: +player.yaw.toFixed(4), pitch: +player.pitch.toFixed(4),
-            cr: player.crouching ? 1 : 0, ey: +(gfx.camera.position.y - player.pos[1]).toFixed(3), air: player.inAir ? 1 : 0, dash: netDash ? 1 : 0, dir: netDir.map((v) => +v.toFixed(4)), trig: trigger && !dead, ads: adsHeld, reload: netReload, slot: weapons.slot });
+            cr: player.crouching ? 1 : 0, ey: +(gfx.camera.position.y - player.pos[1]).toFixed(3), air: player.inAir ? 1 : 0, dash: netDash ? 1 : 0, fly: player.flying ? 1 : 0, dir: netDir.map((v) => +v.toFixed(4)), trig: trigger && !dead, ads: adsHeld, reload: netReload, slot: weapons.slot });
           netReload = false; netDash = false;
         }
       }

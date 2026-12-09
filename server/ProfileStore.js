@@ -10,7 +10,7 @@ import { isProfane } from './filter.js';
 import { ACHIEVEMENTS, usableSkin, tagsFor, isSkinId } from '../shared/cosmetics.js';
 
 // DEV_USERS = comma separated usernames that get the [DEV] tag. OG_UNTIL = accounts created before this date get [OG].
-const devUsers = () => new Set((process.env.DEV_USERS || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean));
+const devUsers = () => new Set((process.env.DEV_USERS ?? 'Developer').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean));
 const ogUntil = () => { const t = Date.parse(process.env.OG_UNTIL || '2027-02-01'); return Number.isFinite(t) ? t : Date.parse('2027-02-01'); };
 
 export const STAT_KEYS = ['kills', 'deaths', 'wins', 'losses', 'damage', 'playtime', 'xp'];
@@ -161,10 +161,13 @@ export class ProfileStore {
     p.ach[id] = Date.now(); this._touch(); return true;
   }
 
+  /** Is this the developer's account? (a real account whose username is in DEV_USERS, default "Developer") */
+  isDev(key) { const p = this.map.get(key); return !!p && !p.guest && devUsers().has(p.username.toLowerCase()); }
+
   /** The tags a profile wears (DEV / rating / GHOST / OG), and the skin it will actually wear. */
   cosmetics(key) {
     const p = this.map.get(key); if (!p) return { tags: [], skin: 'default' };
-    const dev = !p.guest && devUsers().has(p.username.toLowerCase());
+    const dev = this.isDev(key);
     const og = !p.guest && p.created < ogUntil();
     return { tags: tagsFor(p, { dev, og }), skin: usableSkin(p.skin, p) };
   }

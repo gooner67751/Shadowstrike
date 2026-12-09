@@ -52,7 +52,7 @@ export class PlayerController {
     this.crouching = false;
     this.height = PLAYER.heightStand;
     this.eye = PLAYER.eyeStand;
-    this.push = [0, 0]; this.camOffset = 0; this.grapple = null; this.airTime = 0; this.dashT = 0; this.dashCd = 0; this.dash = null;
+    this.push = [0, 0]; this.camOffset = 0; this.grapple = null; this.airTime = 0; this.dashT = 0; this.dashCd = 0; this.dash = null; this.flying = false;
   }
 
   /** In the air for spread purposes: a short grace period so stairs, ramps and tiny drops do not flip the state every frame. */
@@ -114,8 +114,17 @@ export class PlayerController {
       this.dashT = PLAYER.dashTime; this.dashCd = PLAYER.dashCooldown; this.dashed = true;
       if (this.dash[1] > 0.1) { this.onGround = false; this.airTime = 1; }
     }
+    // --- Developer flight: V toggles it (the server only allows it for the developer account) ---
+    let flying = false;
+    if (this.flying && !pulling) {
+      flying = true; this.dashT = 0; const cp = Math.cos(this.pitch), sp = Math.sin(this.pitch), S = 16;
+      this.vel[0] = (-sin * cp * cmd.forward + cos * cmd.right) * S;
+      this.vel[1] = sp * cmd.forward * S + ((cmd.jump ? 1 : 0) - (cmd.crouch ? 1 : 0)) * 12;
+      this.vel[2] = (-cos * cp * cmd.forward - sin * cmd.right) * S;
+      this.onGround = false; this.airTime = 0;
+    }
     let dashing = false;
-    if (this.dashT > 0 && !pulling) {
+    if (this.dashT > 0 && !pulling && !flying) {
       this.dashT -= dt; dashing = true;
       const d = this.dash, s = PLAYER.dashSpeed;
       this.vel[0] = d[0] * s; this.vel[2] = d[2] * s; this.vel[1] = d[1] !== 0 || !this.onGround ? d[1] * s : -2;   // (-2 keeps a ground dash on the ground)
@@ -124,7 +133,7 @@ export class PlayerController {
 
     // --- Horizontal velocity ---
     const hasInput = wl > 1e-6;
-    if (!pulling && !dashing) {
+    if (!pulling && !dashing && !flying) {
     if (this.onGround) {
       // Friction when no input
       if (!hasInput) {

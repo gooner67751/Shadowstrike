@@ -136,7 +136,7 @@ Recruit (default), Sunset (10 kills), Cobalt (rating 1100), Verdant (win a match
 Rating skins use your *peak* rating, so losing points never takes a skin away. Achievements are tracked by the server only (never the client) and only for saved accounts in public matches: parties award nothing. Others see your skin on your character; you play in first person, so you only see yours in the menu.
 
 Name tags (shown on the nameplate, in chat and in the spectate bar; at most 2): **[DEV]**, **[LEGEND]** (rating 2200+), **[ELITE]** (1800+), **[PRO]** (1500+), **[GHOST]** (won a Deathmatch without damage), **[OG]** (account created before `OG_UNTIL`, default 2027-02-01). Guests get no tags.
-Set these on Render (Environment): `DEV_USERS` = your username (comma separated for several; register that account first so nobody else takes the name) and optionally `OG_UNTIL` = `2027-01-15` (any date).
+The developer is the account named **Developer** by default (change or extend with the `DEV_USERS` environment variable on Render, comma separated). **Register that account first**: whoever registers the name first owns it. Optionally set `OG_UNTIL` = `2027-01-15` (any date).
 
 ## Connection troubleshooting
 The client tries WebSocket first, then HTTPS requests, and now **keeps trying for up to ~75 s** when the server answers with errors or not at all (the free Render plan *sleeps after 15 minutes without visitors* and takes up to a minute to wake: if the page came from a cache, that looks exactly like "online is offline"). The screen says "WAKING UP THE SERVER" meanwhile. If it still fails, the label shows why, e.g. `websocket: blocked, https: no answer`. Three situations, and what they mean:
@@ -144,3 +144,6 @@ The client tries WebSocket first, then HTTPS requests, and now **keeps trying fo
 2. **The site opens but online is offline**: usually the sleeping server above. Keep it awake by pinging `https://YOUR-APP.onrender.com/api/health` every 10 minutes (free: UptimeRobot, cron-job.org).
 3. **Everything works.**
 Requests now have time limits, the HTTPS fallback survives lost requests (join / chat messages are re-sent) and its long polls answer every 8 s so filters that cut long requests do not break it.
+
+## Developer powers
+Only the account named in `DEV_USERS` (default `Developer`) gets these, checked on the server: **invulnerable**, **unlimited ammo**, **V = fly** (Space up, Ctrl down, you still collide with walls) and **N = nuke** (kills everybody else in the room during a round, white flash and a message for all, 8 s cooldown). Nothing fancy, and it works in parties too. Keep the password safe: anyone who logs in as this account has these powers.

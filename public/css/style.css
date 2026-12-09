@@ -301,3 +301,7 @@ body.in-lobby #throwbar { display: none; }
 .tags-note { color: var(--muted); font-size: 12px; margin: 10px 0 0; }
 button#skins-open { display: none; }
 body.in-lobby button#skins-open { display: block; }
+
+#nuke { position: fixed; inset: 0; background: #fff; opacity: 0; pointer-events: none; z-index: 9; }
+#nuke.go { animation: nukeflash 2.2s ease-out; }
+@keyframes nukeflash { 0% { opacity: 1; } 100% { opacity: 0; } }
