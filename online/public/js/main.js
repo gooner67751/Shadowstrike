@@ -626,13 +626,13 @@ try {
       let remaining = dt;
       while (remaining > 1e-6) { const step = Math.min(remaining, MAX_STEP); player.update(step, cmd); remaining -= step; }
 
-      nearSpot = null;
-      const spots = [...lobby.portals.map((p) => ({ ...p, kind: 'portal' })), { ...lobby.stations.loadout, kind: 'station' }];
-      for (const sp of spots) if (Math.hypot(player.pos[0] - sp.x, player.pos[2] - sp.z) <= sp.r) { nearSpot = sp; break; }
-      if (nearSpot?.kind === 'portal') setPrompt(`[F]  ENTER ${nearSpot.name}`);
-      else if (nearSpot?.kind === 'station') setPrompt('[F]  OPEN LOADOUT');
+      // walking into a portal's glowing sheet starts that mode
+      const gate = lobby.portals.find((q) => Math.abs(player.pos[0] - q.x) < q.halfW && Math.abs(player.pos[2] - q.z) < 0.4);
+      if (gate) { enterMatch(gate.id, now); input.endFrame(); return; }
+      const st = lobby.stations.loadout;
+      nearSpot = Math.hypot(player.pos[0] - st.x, player.pos[2] - st.z) <= st.r ? { ...st, kind: 'station' } : null;
+      if (nearSpot?.kind === 'station') setPrompt('[F]  OPEN LOADOUT');
       else setPrompt(now < netNoticeUntil ? netNotice : '');
-      if (input.wasPressed('KeyF') && nearSpot?.kind === 'portal') { enterMatch(nearSpot.id, now); input.endFrame(); return; }
       if (input.wasPressed('KeyF') && nearSpot?.kind === 'station') { openLoadout(); input.endFrame(); return; }
     } else {
       input.consumeMouse(); input.consumeWheel();
@@ -746,12 +746,12 @@ try {
       if (!dm && !gg && !net) {
         if (input.wasPressed('KeyP')) cycleWeapon(1, PRIMARIES, now);
         if (input.wasPressed('KeyO')) cycleWeapon(2, SECONDARIES, now);
+        if (input.wasPressed('KeyH') && !dead) damagePlayer(25, now);
         if (input.wasPressed('KeyB')) weapons.refillAll();
         if (input.wasPressed('KeyT')) dummies.forEach((d) => d.reset());
         if (input.wasPressed('KeyY')) sandboxReset();
         if (input.wasPressed('KeyG')) setDummiesMove(!dummiesMove);
       }
-      if (input.wasPressed('KeyH') && !dead) damagePlayer(25, now);
 
       // ---- movement ----
       const trigger = input.mouseDown(0) && !dmFrozen && !(net && onlineState?.phase !== 'live' && onlineState?.phase !== 'waiting');

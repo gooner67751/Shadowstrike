@@ -97,11 +97,6 @@ export function buildLobby(scene, { loadout, username, stats, rating = 1000, gam
       map: tex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
     }));
     plane.position.set(p.x, 3.5, z); group.add(plane);
-    const ring = new THREE.Mesh(new THREE.RingGeometry(1.6, 3.1, 48), new THREE.MeshBasicMaterial({
-      color: p.color, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false,
-      polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
-    }));
-    ring.rotation.x = -Math.PI / 2; ring.position.set(p.x, 0.03, -19.5); group.add(ring);
     const light = new THREE.PointLight(p.color, 14, 16, 1.6); light.position.set(p.x, 3.5, -20); scene.add(light);
     // Title + tagline on the wall above the portal
     const label = new THREE.Mesh(new THREE.PlaneGeometry(10.4, 2.6), new THREE.MeshBasicMaterial({
@@ -112,8 +107,8 @@ export function buildLobby(scene, { loadout, username, stats, rating = 1000, gam
       }), transparent: true,
     }));
     label.position.set(p.x, 9.6, -23.93); group.add(label);
-    portalFx.push({ tex, ring });
-    return { ...p, z: -19.5, r: 3.2 };
+    portalFx.push({ tex });
+    return { ...p, z, halfW: 2.55 };   // the glowing sheet itself is the doorway
   });
 
   // ---- loadout station (west) -------------------------------------------------------------------
@@ -238,7 +233,7 @@ export function buildLobby(scene, { loadout, username, stats, rating = 1000, gam
     setStats(s, rating, games) { state.stats = s; if (Number.isFinite(rating)) { state.rating = rating; state.games = games || 0; } refreshTag(); refreshStats(); refreshBoard(); },
     setLeaderboard(b) { state.board = b; refreshBoard(); },
     update(t, dt) {
-      for (const f of portalFx) { f.tex.offset.y -= dt * 0.25; f.ring.material.opacity = 0.28 + 0.12 * Math.sin(t * 2.2); }
+      for (const f of portalFx) { f.tex.offset.y -= dt * 0.25; }
       previews.rotation.y = t * 0.8;
       previews.position.y = 1.7 + Math.sin(t * 1.6) * 0.06;
       body.position.y = Math.sin(t * 1.8) * 0.008;
