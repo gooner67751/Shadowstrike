@@ -17,7 +17,6 @@ export class CollisionWorld {
   /**
    * Walkable ramp (a smooth sloped surface, no steps).
    * lowX/lowZ = center of the LOW end. dir = '+x' | '-x' | '+z' | '-z' (direction it rises).
-   * Also adds hidden side skirts and a back wall so players can't walk underneath the slope.
    */
   addRamp(lowX, lowZ, dir, length, width, y0, rise) {
     const axis = dir[1] === 'x' ? 0 : 2;
@@ -29,25 +28,6 @@ export class CollisionWorld {
     const r = { axis, sign, low: lowC, len: length, y0, rise, aMin, aMax, cMin, cMax };
     this.ramps.push(r);
 
-    // Side skirts: tops sit safely below the surface so the player glides along the slope
-    // (never bumps them) but cannot walk sideways into the space under the ramp.
-    const slope = rise / length;
-    const seg = 1;
-    for (let a = 0; a < length - 1e-6; a += seg) {
-      const top = y0 + slope * a - slope * 0.45 - 0.03;
-      if (top <= y0 + 0.02) continue;
-      const aa0 = sign > 0 ? lowC + a : lowC - Math.min(a + seg, length);
-      const aa1 = sign > 0 ? lowC + Math.min(a + seg, length) : lowC - a;
-      for (const [c0, c1] of [[cMin - 0.5, cMin], [cMax, cMax + 0.5]]) {
-        if (axis === 0) this.addBox([aa0, y0, c0], [aa1, top, c1], 'ramp-skirt');
-        else this.addBox([c0, y0, aa0], [c1, top, aa1], 'ramp-skirt');
-      }
-    }
-    // Back wall: seals the open space under the HIGH end so nobody can walk in from behind and end up inside the ramp
-    // (or camp under it). Invisible collision only; it sits just behind the high end, flush with the top of the slope.
-    const backA0 = sign > 0 ? aMax : aMin - 0.6, backA1 = sign > 0 ? aMax + 0.6 : aMin;
-    if (axis === 0) this.addBox([backA0, y0, cMin - 0.5], [backA1, y0 + rise, cMax + 0.5], 'ramp-skirt');
-    else this.addBox([cMin - 0.5, y0, backA0], [cMax + 0.5, y0 + rise, backA1], 'ramp-skirt');
     return r;
   }
 
@@ -61,18 +41,25 @@ export class CollisionWorld {
     let best = -Infinity;
     for (const r of this.ramps) {
       const a0 = r.axis === 0 ? x : z, c = r.axis === 0 ? z : x;
-      if (c < r.cMin || c > r.cMax) continue;
+      if (c < r.cMin - halfW || c > r.cMax + halfW) continue;
       const lo = r.sign > 0 ? r.aMin : r.aMin - 0.5;
       const hi = r.sign > 0 ? r.aMax + 0.5 : r.aMax;
-      for (const a of halfW > 0 ? [a0 - halfW, a0, a0 + halfW] : [a0]) {
-        if (a < lo || a > hi) continue;
-        let t = (r.sign > 0 ? a - r.low : r.low - a) / r.len;
-        t = Math.max(0, Math.min(1, t));
-        const y = r.y0 + r.rise * t;
-        if (y > best) best = y;
-      }
+      if (a0 < lo || a0 > hi) continue;
+      // the height directly under the middle of the body, so feet touch the drawn slope (no hovering)
+      const t = Math.max(0, Math.min(1, (r.sign > 0 ? a0 - r.low : r.low - a0) / r.len));
+      best = Math.max(best, r.y0 + r.rise * t);
     }
     return best;
+  }
+
+  /** Is a body inside the solid wedge of a ramp? Exactly the drawn shape; up to 0.35 m is walked up. */
+  inRamp(pos, halfW, height) {
+    return this.ramps.some((r) => {
+      const a = pos[r.axis], c = pos[2 - r.axis];
+      if (c + halfW <= r.cMin + EPS || c - halfW >= r.cMax - EPS || a + halfW <= r.aMin + EPS || a - halfW >= r.aMax - EPS) return false;
+      const t = Math.max(0, Math.min(1, (r.sign > 0 ? a - r.low : r.low - a) / r.len));
+      return pos[1] < r.y0 + r.rise * t - 0.35 && pos[1] + height > r.y0;
+    });
   }
 
   addBox(min, max, tag = 'solid') {
@@ -88,6 +75,7 @@ export class CollisionWorld {
    * Does a vertical box (feet-center position, half width, height) overlap any solid?
    */
   overlaps(pos, halfW, height) {
+    if (this.inRamp(pos, halfW, height)) return true;
     const minX = pos[0] - halfW, maxX = pos[0] + halfW;
     const minY = pos[1], maxY = pos[1] + height;
     const minZ = pos[2] - halfW, maxZ = pos[2] + halfW;
@@ -119,7 +107,9 @@ export class CollisionWorld {
       if (d === 0) continue;
       const before = [pos[0], pos[1], pos[2]];
       pos[axis] += d;
-      if (!this._resolveAxis(pos, halfW, height, axis, d)) continue;
+      let blocked = this._resolveAxis(pos, halfW, height, axis, d);
+      if (this.inRamp(pos, halfW, height) && !this.inRamp(before, halfW, height)) { pos[axis] = before[axis]; blocked = true; }
+      if (!blocked) continue;
 
       // Blocked. Try to step over a low ledge (only when standing on something).
       let stepped = false;
@@ -162,7 +152,8 @@ export class CollisionWorld {
         // A ramp is solid underneath: a fast sprint (or a long frame) can put the feet below the slope, so anything
         // more than 0.6 m under the surface is pushed straight back up onto it instead of ending up inside the ramp.
         if (rise > 0.6) { pos[1] = s; result.onGround = true; result.hitY = true; return result; }
-        if (vy <= 0 && ((rise >= -0.02 && rise <= 0.6) || (wasGrounded && rise < 0 && rise >= -0.35))) {
+        // (never snap down into the platform we just stepped onto at the top of a ramp)
+        if (vy <= 0 && !this.overlaps([pos[0], s, pos[2]], halfW, height) && ((rise >= -0.02 && rise <= 0.6) || (wasGrounded && rise < 0 && rise >= -0.35))) {
           pos[1] = s;
           result.onGround = true;
           result.hitY = true;

@@ -192,7 +192,7 @@ try {
   let pickupClock = 0;
   const pick = (list) => list[Math.floor(Math.random() * list.length)];
   const playerTarget = { id: 'me', get alive() { return !dead && health.alive; }, get pos() { return player.pos; }, get crouching() { return player.crouching; },
-    getHitboxes: () => playerHitboxes(player.pos[0], player.pos[1], player.pos[2], player.crouching) };
+    getHitboxes: () => playerHitboxes(player.pos[0], player.pos[1], player.pos[2], player.crouching, player.yaw) };
   const botCtx = {
     world: arena.world, nav, active: false, zones: () => grenadeSim.zones,
     onThrow: (bot, kind, origin, dir, power) => { grenadeSim.throw(bot.id, kind, origin, dir, power); },

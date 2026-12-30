@@ -34,16 +34,31 @@ export function rayAABB(o, d, min, max, maxT = Infinity) {
   return tmin;
 }
 
-/** Hit zones of a player standing at feet position (x,y,z). Crouching shrinks the box so what you see is what you hit. */
-export function playerHitboxes(x, y, z, crouch = false) {
-  // Matches the player model piece by piece (see Dummy.js): legs, torso with the arms, and the head's bounding cube.
-  // Crouching squashes the model vertically (x1.15/1.75), so every height scales the same way.
-  const s = crouch ? 1.15 / 1.75 : 1;
+/** Hit zones matching the player model piece by piece (see Dummy.js), turned with the player (yaw).
+ *  min/max are relative to the feet; crouching squashes the model vertically (x1.15/1.75). */
+export function playerHitboxes(x, y, z, crouch = false, yaw = 0) {
+  const s = crouch ? 1.15 / 1.75 : 1, at = [x, y, z];
+  const part = (zone, cx, cy, w, h, d) => ({ zone, at, yaw, min: [cx - w / 2, (cy - h / 2) * s, -d / 2], max: [cx + w / 2, (cy + h / 2) * s, d / 2] });
   return [
-    { zone: 'body', min: [x - 0.225, y, z - 0.13], max: [x + 0.225, y + 0.8 * s, z + 0.13] },              // legs
-    { zone: 'body', min: [x - 0.43, y + 0.79 * s, z - 0.15], max: [x + 0.43, y + 1.41 * s, z + 0.15] },   // torso + arms
-    { zone: 'head', min: [x - 0.15, y + 1.45 * s, z - 0.15], max: [x + 0.15, y + 1.75 * s, z + 0.15] },   // head
+    part('body', 0, 0.4, 0.45, 0.8, 0.26),                                          // legs
+    part('body', 0, 1.1, 0.58, 0.62, 0.3),                                          // torso
+    part('body', 0.37, 1.12, 0.12, 0.56, 0.16), part('body', -0.37, 1.12, 0.12, 0.56, 0.16),   // arms
+    { zone: 'head', at, yaw, ball: { y: 1.6 * s, r: 0.15, sy: s } },                // round head
   ];
+}
+
+/** Distance along a ray to a hit zone, or -1. */
+export function rayHitbox(o, d, hb, maxT = Infinity) {
+  if (!hb.at) return rayAABB(o, d, hb.min, hb.max, maxT);   // plain world-space box
+  const c = Math.cos(hb.yaw), n = Math.sin(hb.yaw), x = o[0] - hb.at[0], z = o[2] - hb.at[2];
+  const p = [x * c - z * n, o[1] - hb.at[1], x * n + z * c], v = [d[0] * c - d[2] * n, d[1], d[0] * n + d[2] * c];
+  if (!hb.ball) return rayAABB(p, v, hb.min, hb.max, maxT);
+  const { y, r, sy } = hb.ball, q = [p[0], (p[1] - y) / sy, p[2]], w = [v[0], v[1] / sy, v[2]];
+  const a = w[0] ** 2 + w[1] ** 2 + w[2] ** 2, b = q[0] * w[0] + q[1] * w[1] + q[2] * w[2], k = q[0] ** 2 + q[1] ** 2 + q[2] ** 2 - r * r;
+  if (k <= 0) return 0;
+  const disc = b * b - a * k; if (disc < 0) return -1;
+  const t = (-b - Math.sqrt(disc)) / a;
+  return t >= 0 && t <= maxT ? t : -1;
 }
 
 export function normalize(v) {
@@ -119,7 +134,7 @@ export function resolveShot(world, targets, origin, dir, maxDist, ignore = null)
   for (const t of targets) {
     if (!t.alive || t === ignore) continue;
     for (const hb of t.getHitboxes()) {
-      const d = rayAABB(origin, dir, hb.min, hb.max, best.dist);
+      const d = rayHitbox(origin, dir, hb, best.dist);
       if (d >= 0 && d < best.dist) best = { type: 'target', dist: d, target: t, zone: hb.zone, normal: [-dir[0], -dir[1], -dir[2]] };
     }
   }

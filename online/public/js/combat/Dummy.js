@@ -67,7 +67,7 @@ export class Dummy {
   /** Hitboxes in world space. Body: legs+torso+arms. Head: sphere's bounding cube. */
   getHitboxes() {
     const p = this.group.position;
-    return playerHitboxes(p.x, p.y, p.z, this.crouch);
+    return playerHitboxes(p.x, p.y, p.z, this.crouch, this.group.rotation.y);
   }
 
   /** Remote players crouch: shrink the model to match the (smaller) hitbox. */

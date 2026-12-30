@@ -12,7 +12,7 @@ export const GRENADES = {
   incendiary: { name: 'Incendiary Grenade', fuse: 3.0, radius: 3.2, duration: 6, dps: 9, tick: 1 / 3, burn: 4, onImpact: true, color: 0xff7a1a },   // standing in the fire sets you alight: you keep burning for `burn` s after leaving it
 };
 
-import { rayAABB, playerHitboxes } from './combat.js';
+import { rayHitbox, playerHitboxes } from './combat.js';
 
 export const GRAVITY = 18;
 export const THROW_SPEED = 16;                  // the old fixed throw (about 40% power)
@@ -72,8 +72,8 @@ export class GrenadeSystem {
       let best = Math.min(wallT, floorT), who = null, zone = null;
       for (const t of this.getTargets()) {
         if (!t.alive || (t.id === p.ownerId && p.bounces === 0)) continue;
-        for (const b of playerHitboxes(t.pos[0], t.pos[1], t.pos[2], !!t.crouch)) {
-          const x = rayAABB(p.pos, dir, b.min, b.max, Math.min(dist, best));
+        for (const b of playerHitboxes(t.pos[0], t.pos[1], t.pos[2], !!t.crouch, t.yaw ?? (t.dir ? Math.atan2(t.dir[0], t.dir[2]) : 0))) {
+          const x = rayHitbox(p.pos, dir, b, Math.min(dist, best));
           if (x >= 0 && x < best) { best = x; who = t; zone = b.zone; }
         }
       }
@@ -159,13 +159,13 @@ export class GrenadeSystem {
       const dirs = this._sphere(def.rays, p.id);
       for (const t of targets) {
         if (!t.alive) continue;
-        const boxes = playerHitboxes(t.pos[0], t.pos[1], t.pos[2], !!t.crouch);
+        const boxes = playerHitboxes(t.pos[0], t.pos[1], t.pos[2], !!t.crouch, t.yaw ?? (t.dir ? Math.atan2(t.dir[0], t.dir[2]) : 0));
         const near = Math.hypot(t.pos[0] - pos[0], t.pos[1] + 0.9 - pos[1], t.pos[2] - pos[2]);
         if (near > def.radius + 1.2) continue;
         let hits = 0;
         for (const d of dirs) {
           let tHit = Infinity;
-          for (const b of boxes) { const x = rayAABB(pos, d, b.min, b.max, def.radius); if (x >= 0 && x < tHit) tHit = x; }
+          for (const b of boxes) { const x = rayHitbox(pos, d, b, def.radius); if (x >= 0 && x < tHit) tHit = x; }
           if (tHit === Infinity) continue;
           const w = this.world.raycast(pos, d, tHit);
           if (w && w.dist < tHit - 0.02) continue;                          // a wall is in the way
