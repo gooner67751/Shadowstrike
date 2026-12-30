@@ -491,7 +491,7 @@ try {
     netMode = which;
     weapons.targets = remote.targets; dmFrozen = true;
     $('mode-label').textContent = `${MODES[which].name}  -  connecting to server...`;
-    n.connectRetry({ mode: which, name: profile.username, loadout: profile.loadout, token: getToken(), ...(party ? { party } : {}) }, {
+    n.connectRetry({ mode: which, name: profile.username, loadout: profile.loadout, token: getToken(), ...(party ? { party, partySize: Number($('party-size').value) } : {}) }, {
       stillWanted: () => gen === netGen,
       onStatus: (attempt, secs, slow) => { $('mode-label').textContent = `${MODES[which].name}  -  ${slow ? 'WAKING UP THE SERVER (FREE HOSTING SLEEPS WHEN IDLE)' : 'CONNECTING'}... ${secs}s`; },
     }).then((w) => {

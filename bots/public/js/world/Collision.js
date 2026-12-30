@@ -108,7 +108,8 @@ export class CollisionWorld {
       const before = [pos[0], pos[1], pos[2]];
       pos[axis] += d;
       let blocked = this._resolveAxis(pos, halfW, height, axis, d);
-      if (this.inRamp(pos, halfW, height) && !this.inRamp(before, halfW, height)) { pos[axis] = before[axis]; blocked = true; }
+      // the side or back of a ramp is a plain wall: stay put, and never "step up" it
+      if (this.inRamp(pos, halfW, height) && !this.inRamp(before, halfW, height)) { pos[axis] = before[axis]; if (axis === 0) result.hitX = true; else result.hitZ = true; continue; }
       if (!blocked) continue;
 
       // Blocked. Try to step over a low ledge (only when standing on something).
@@ -117,7 +118,7 @@ export class CollisionWorld {
         const t = [before[0], before[1] + stepHeight, before[2]];
         if (!this.overlaps(t, halfW, height)) {
           t[axis] += d;
-          if (!this.overlaps(t, halfW, height)) {
+          if (!this.overlaps(t, halfW, height) && !this.inRamp([t[0], before[1], t[2]], halfW, height)) {
             // Clear above the ledge: move there, then drop onto the ledge top.
             pos[0] = t[0]; pos[1] = t[1]; pos[2] = t[2];
             pos[1] -= stepHeight;
@@ -149,11 +150,8 @@ export class CollisionWorld {
       const s = this.rampHeightAt(pos[0], pos[2], halfW);
       if (s > -Infinity) {
         const rise = s - pos[1];
-        // A ramp is solid underneath: a fast sprint (or a long frame) can put the feet below the slope, so anything
-        // more than 0.6 m under the surface is pushed straight back up onto it instead of ending up inside the ramp.
-        if (rise > 0.6) { pos[1] = s; result.onGround = true; result.hitY = true; return result; }
         // (never snap down into the platform we just stepped onto at the top of a ramp)
-        if (vy <= 0 && !this.overlaps([pos[0], s, pos[2]], halfW, height) && ((rise >= -0.02 && rise <= 0.6) || (wasGrounded && rise < 0 && rise >= -0.35))) {
+        if (vy <= 0 && !this.overlaps([pos[0], s, pos[2]], halfW, height) && ((rise >= -0.02 && rise <= 0.36 - Math.min(0, dy)) || (wasGrounded && rise < 0 && rise >= -0.35))) {
           pos[1] = s;
           result.onGround = true;
           result.hitY = true;
