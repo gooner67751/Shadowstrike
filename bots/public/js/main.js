@@ -27,6 +27,9 @@ import { rateMatch, placesFromStandings } from '../../shared/rating.js';
 import { PickupVisuals } from './world/PickupVisuals.js';
 import { playerHitboxes } from '../../shared/combat.js';
 import { showScoreboard } from './ui/Scoreboard.js';
+import { Announcer } from './ui/Announcer.js';
+import { setupHowTo } from './ui/HowTo.js';
+import { setupGuide } from './ui/Guide.js';
 import { Feedback } from './ui/Feedback.js';
 import { DmHud } from './ui/DmHud.js';
 import { GrenadeFx } from './combat/GrenadeFx.js';
@@ -54,6 +57,8 @@ try {
   const hud = new HUD(); hud.setArmor(0);
   const sfx = new Sfx();
   const feedback = new Feedback(sfx);
+  const announcer = new Announcer(sfx);
+  setupHowTo(document.getElementById('error'));
   // ---- player settings (sensitivity, keybinds, FOV, volume), saved in this browser ----
   let settings = loadSettings();
   const applySettings = (s) => {
@@ -97,6 +102,7 @@ try {
       if (dm && killed && target.id) { if (dm.recordKill(ME_ID, target.id, { weapon: weapons.current?.def.name, headshot: head })) dmKills++; }
       addDamage(ME_ID, damage);
       hud.hitMarker(head, killed);
+      if (killed && (dm || gg)) announcer.kill();
       fx.damageNumber(point, damage, { head, killed });
       sfx.hit(head, killed);
     },
@@ -189,6 +195,8 @@ try {
 
   // ---- Deathmatch (M4) ----
   const dmHud = new DmHud();
+  dmHud.streaks.onAnnounce = (level) => sfx.streak(level);
+  setupGuide();
   const nav = new NavGrid(arena.world, arena.half);
   const dmBots = [1, 2, 3, 4, 5].map((n) => new Bot(matchScene, 'bot' + n, 'AI ' + n));
   let matchSkill = skillFor(1000), matchRating = null, armor = 0;
@@ -399,6 +407,7 @@ try {
   }
 
   function enterLobby() {
+    announcer.reset();
     if (matchRating !== null) { netNotice = 'LEFT THE MATCH: COUNTS AS A LOSS  |  ' + settleRating(true); netNoticeUntil = last + 5; }
     armor = 0; pickupVis.clear();
     mode = 'lobby'; nearSpot = null; hud.setArmor(0); dead = false; deathT = 0; gren.clear(); grenadeSim.clear(); player.cancelGrapple?.();
@@ -440,6 +449,7 @@ try {
   }
 
   function enterMatch(id, now) {
+    dmHud.streaks.reset();
     mode = 'match'; nearSpot = null; gren.clear(); grenadeSim.clear();
     loadoutOpen = false; document.body.classList.remove('loadout-open');
     gfx.scene = matchScene; matchScene.add(gfx.camera);
@@ -521,6 +531,7 @@ try {
   }
 
   function die(now, killer = null) {
+    announcer.reset();
     dead = true; deathAt = now; deathT = 0; healLeft = 0; hud.blindT = 0;
     sfx.death();
     if (gg) { profile.stats.deaths++; saveProfile(profile); gg.recordKill(killer?.id ?? null, ME_ID, { weapon: killer?.def.name }); hud.setDead(true, RESPAWN_SECONDS); }

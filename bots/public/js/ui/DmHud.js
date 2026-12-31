@@ -8,8 +8,11 @@ const waitHtml = (title, s) => (s.party ? `<small>PARTY CODE</small><b style="le
   : `<small>${title}</small><b>WAITING FOR PLAYERS</b><strong>${s.total} / ${s.min}</strong><small>IT STARTS 15 S AFTER ${s.min} PLAYERS HAVE JOINED - FREE ROAM UNTIL THEN</small>`);
 const finalHtml = (won, s, who) => `<b>${won ? 'MATCH WON' : 'MATCH LOST'}</b><small>${won ? 'YOU' : esc(who)} ${s.winsToWin > 1 ? `REACHED ${s.winsToWin} WINS` : 'FINISHED THE LADDER'}</small><small>RETURNING TO THE LOBBY IN ${s.nextIn}</small>`;
 
+import { Streaks } from './Streaks.js';
+
 export class DmHud {
   constructor() {
+    this.streaks = new Streaks();
     this.el = { root: $('dm'), timer: $('dm-timer'), alive: $('dm-alive'), round: $('dm-round'), feed: $('killfeed'), banner: $('dm-banner'), board: $('scoreboard') };
     this._cache = {};
     this.feedItems = [];
@@ -70,6 +73,7 @@ export class DmHud {
   showBoard(on) { this.el.board.classList.toggle('on', on); }
 
   feed(e, myId) {
+    this.streaks.add(e, myId);
     const d = document.createElement('div');
     const mine = e.killerId === myId, dead = e.victimId === myId;
     d.className = 'kf' + (mine ? ' mine' : dead ? ' dead' : '');

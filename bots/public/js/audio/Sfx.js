@@ -106,6 +106,10 @@ export class Sfx {
     this._noise(this._t, 0.09, { type: 'lowpass', freq: 450, gain: vol, attack: 0.004 });
     this.master = master;
   }
+  streak(level = 2) {
+    if (!this.ctx) return; const t = this._t, n = Math.min(5, 1 + level);
+    for (let i = 0; i < n; i++) this._tone(t + i * 0.07, 440 * 1.26 ** i, 440 * 1.26 ** i, 0.12, 0.22, 'triangle');
+  }
   hurt() { if (!this.ctx) return; const t = this._t; this._tone(t, 110, 55, 0.22, 0.6); this._noise(t, 0.18, { type: 'lowpass', freq: 700, gain: 0.5 }); }
   death() { if (!this.ctx) return; const t = this._t; this._tone(t, 220, 40, 0.9, 0.6, 'sawtooth'); this._noise(t, 0.7, { type: 'lowpass', freq: 400, gain: 0.5 }); }
   respawn() { if (!this.ctx) return; const t = this._t; this._tone(t, 330, 660, 0.25, 0.25, 'triangle'); }

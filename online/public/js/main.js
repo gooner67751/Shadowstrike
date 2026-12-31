@@ -25,6 +25,9 @@ import { GunGame, GG_LADDER } from '../../shared/modes/GunGame.js';
 import { getWeapon } from '../../shared/weapons.js';
 import { SandboxStats } from '../../shared/sandboxStats.js';
 import { showScoreboard } from './ui/Scoreboard.js';
+import { Announcer } from './ui/Announcer.js';
+import { setupHowTo } from './ui/HowTo.js';
+import { setupGuide } from './ui/Guide.js';
 import { Feedback } from './ui/Feedback.js';
 import { DmHud } from './ui/DmHud.js';
 import { Net } from './net/Net.js';
@@ -56,6 +59,8 @@ try {
   const hud = new HUD(); hud.setArmor(0);
   const sfx = new Sfx();
   const feedback = new Feedback(sfx);
+  const announcer = new Announcer(sfx);
+  setupHowTo(document.getElementById('error'));
   // ---- player settings (sensitivity, keybinds, FOV, volume), saved in this browser ----
   let settings = loadSettings();
   const applySettings = (s) => {
@@ -194,6 +199,8 @@ try {
   // Rules live in shared/modes/Deathmatch.js (pure, server-ready). Until real players exist (M7) the opponents are
   // stationary stand-in dummies: they do NOT move or shoot. They only exist so rounds, kills and spawns can be played.
   const dmHud = new DmHud();
+  dmHud.streaks.onAnnounce = (level) => sfx.streak(level);
+  setupGuide();
   const DM_BOTS = 3;
   const dmBots = Array.from({ length: DM_BOTS }, (_, i) => {
     const b = new Dummy(matchScene, { x: 0, z: 0, facing: Math.PI });
@@ -438,6 +445,7 @@ try {
   }
 
   function enterLobby() {
+    announcer.reset();
     stopOnline();
     mode = 'lobby'; nearSpot = null; dead = false; deathT = 0; gren.clear(); grenadeSim.clear(); player.cancelGrapple?.();
     dm = null; gg = null; dmFrozen = false; dmKills = 0; dmHud.show(false); dmBots.forEach((b) => { b.group.visible = false; }); dummies.forEach((d) => { d.group.visible = true; });
@@ -530,7 +538,7 @@ try {
       health.hp = m.hp;
       if (m.hp <= 0 && health.alive) { health.alive = false; die(t()); }
     });
-    n.on('hit', (m) => { hud.hitMarker(m.head, m.killed); fx.damageNumber(m.point, m.damage, { head: m.head, killed: m.killed }); sfx.hit(m.head, m.killed); });
+    n.on('hit', (m) => { if (m.killed) announcer.kill(); hud.hitMarker(m.head, m.killed); fx.damageNumber(m.point, m.damage, { head: m.head, killed: m.killed }); sfx.hit(m.head, m.killed); });
     n.on('shot', (m) => {
       const o = new THREE.Vector3(...m.o); o.y -= 0.15;
       let melee = false; try { melee = !!getWeapon(m.w).melee; } catch { /* */ }
@@ -593,6 +601,7 @@ try {
   }
 
   function enterMatch(id, now) {
+    dmHud.streaks.reset();
     stopLobbyNet(); stopOnline();
     mode = 'match'; nearSpot = null;
     loadoutOpen = false; document.body.classList.remove('loadout-open');
@@ -675,6 +684,7 @@ try {
   }
 
   function die(now) {
+    announcer.reset();
     dead = true; deathAt = now; deathT = 0; healLeft = 0; hud.blindT = 0;
     sfx.death();
     if (net) { netMode === 'gungame' || onlineState?.phase === 'waiting' ? hud.setDead(true, RESPAWN_SECONDS) : hud.setDead(true, 0, 'LEFT / RIGHT CLICK OR THE ARROW KEYS SWITCH PLAYER'); }
