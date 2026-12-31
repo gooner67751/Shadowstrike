@@ -22,7 +22,7 @@ export class RemotePlayers {
         const d = new Dummy(this.scene, { x: s.x, y: s.y, z: s.z, facing: 0 });
         d.respawnDelay = Infinity; d.setName(tagText(s.tg) + s.name); d.health.max = d.health.hp = MAX_HP; d.applySkin(getSkin(s.sk));
         r = { id: s.id, d, tx: s.x, ty: s.y, tz: s.z, tyaw: s.yaw, hp: 100, sk: s.sk, tg: JSON.stringify(s.tg || []), name: s.name };
-        r.target = { id: s.id, get alive() { return d.alive; }, getHitboxes: () => d.getHitboxes(), takeDamage: () => ({ killed: false, dealt: 0, hp: d.health.hp, max: 100 }) };
+        r.target = { id: s.id, group: d.group, get crouch() { return d.crouch; }, get alive() { return d.alive; }, getHitboxes: () => d.getHitboxes(), takeDamage: () => ({ killed: false, dealt: 0, hp: d.health.hp, max: 100 }) };
         this.map.set(s.id, r); this.targets.push(r.target);
         d.group.position.set(s.x, s.y, s.z);
       }

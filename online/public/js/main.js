@@ -24,6 +24,7 @@ import { Deathmatch, assignSpawns } from '../../shared/modes/Deathmatch.js';
 import { GunGame, GG_LADDER } from '../../shared/modes/GunGame.js';
 import { getWeapon } from '../../shared/weapons.js';
 import { SandboxStats } from '../../shared/sandboxStats.js';
+import { Feedback } from './ui/Feedback.js';
 import { DmHud } from './ui/DmHud.js';
 import { Net } from './net/Net.js';
 import { RemotePlayers } from './net/RemotePlayers.js';
@@ -53,6 +54,7 @@ try {
   const player = new PlayerController(arena.world);
   const hud = new HUD(); hud.setArmor(0);
   const sfx = new Sfx();
+  const feedback = new Feedback(sfx);
   // ---- player settings (sensitivity, keybinds, FOV, volume), saved in this browser ----
   let settings = loadSettings();
   const applySettings = (s) => {
@@ -522,6 +524,7 @@ try {
     n.on('hp', (m) => {
       if (m.hp < health.hp) { hud.damageFlash(clamp(0.35 + (health.hp - m.hp) / 60, 0.35, 1)); flinchRoll = (Math.random() - 0.5) * 0.12; flinchPitch = 0.03; sfx.hurt(); }
       if (m.ev) hud.toast('ARMOR BLOCKED', 700);
+      if (!m.heal && m.from && m.from !== n.id) { const by = remote.map.get(m.from)?.d.group.position; if (by) feedback.hurtFrom([by.x, by.y, by.z]); }
       health.hp = m.hp;
       if (m.hp <= 0 && health.alive) { health.alive = false; die(t()); }
     });
@@ -563,7 +566,7 @@ try {
       }
       else if (e.type === 'roundStart' || e.type === 'start') sfx.respawn();
       else if (e.type === 'seriesEnd') seriesWinner = e.winnerName;
-      else if (e.type === 'seriesOver') { netNotice = `MATCH OVER - ${seriesWinner ?? 'SOMEONE'} REACHED 3 WINS` + (ratingNote ? '  |  ' + ratingNote : ''); ratingNote = ''; enterLobby(); netNoticeUntil = last + 5; }
+      else if (e.type === 'seriesOver') { netNotice = `MATCH OVER - ${seriesWinner ?? 'SOMEONE'} WON GUN GAME` + (ratingNote ? '  |  ' + ratingNote : ''); ratingNote = ''; enterLobby(); netNoticeUntil = last + 5; }
       // (kills / wins / XP are recorded by the server, which sends a 'profile' message with the new totals)
     });
     n.on('boom', (m) => { gren.boom(m); sfx.boom(m.kind, 1 - Math.hypot(m.pos[0] - player.pos[0], m.pos[2] - player.pos[2]) / 45); });
@@ -807,6 +810,7 @@ try {
         crouching: player.crouching, sprinting: false, dead, hurt: health.hp < health.max,
       };
       weapons.update(dt, now, intent, aim, ps);
+      feedback.update(dt, player, mode === 'match' ? weapons.targets : []);
       if (net) {
         if (intent.reload) netReload = true;
         netDir[0] = aim.dir[0]; netDir[1] = aim.dir[1]; netDir[2] = aim.dir[2];

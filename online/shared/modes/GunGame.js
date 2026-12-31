@@ -6,7 +6,7 @@
 export const GG_LADDER = [
   'assault_rifle', 'smg', 'shotgun', 'burst_rifle', 'ricochet', 'sniper', 'pistol', 'machine_pistol', 'revolver', 'hand_cannon',
 ];
-export const GG_DEFAULTS = { countdown: 3, endDelay: 7, minPlayers: 2, maxPlayers: 6, joinWindow: 0, winsToWin: 3, ladder: GG_LADDER };
+export const GG_DEFAULTS = { countdown: 3, endDelay: 7, minPlayers: 2, maxPlayers: 6, joinWindow: 0, winsToWin: 1, ladder: GG_LADDER };
 
 export class GunGame {
   constructor(opts = {}) {

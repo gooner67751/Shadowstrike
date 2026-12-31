@@ -26,6 +26,7 @@ import { Pickups, findPickupSpots, evadeChance, PICKUPS } from '../../shared/pic
 import { rateMatch, placesFromStandings } from '../../shared/rating.js';
 import { PickupVisuals } from './world/PickupVisuals.js';
 import { playerHitboxes } from '../../shared/combat.js';
+import { Feedback } from './ui/Feedback.js';
 import { DmHud } from './ui/DmHud.js';
 import { GrenadeFx } from './combat/GrenadeFx.js';
 import { grappleHit } from '../../shared/combat.js';
@@ -51,6 +52,7 @@ try {
   const player = new PlayerController(arena.world);
   const hud = new HUD(); hud.setArmor(0);
   const sfx = new Sfx();
+  const feedback = new Feedback(sfx);
   // ---- player settings (sensitivity, keybinds, FOV, volume), saved in this browser ----
   let settings = loadSettings();
   const applySettings = (s) => {
@@ -351,7 +353,7 @@ try {
       if (e.type === 'roundCountdown') { dmStartRound(now); dmFrozen = true; }
       else if (e.type === 'roundStart') { dmFrozen = false; sfx.respawn(); }
       else if (e.type === 'seriesEnd') { seriesWinner = e.winnerName; ratingNote = settleRating(); }
-      else if (e.type === 'seriesOver') pendingLobby = `MATCH OVER - ${seriesWinner ?? 'SOMEONE'} REACHED 3 WINS  |  ${ratingNote}`;
+      else if (e.type === 'seriesOver') pendingLobby = `MATCH OVER - ${seriesWinner ?? 'SOMEONE'} WON GUN GAME  |  ${ratingNote}`;
       else if (e.type === 'elimination') dmHud.feed(e, ME_ID);
       else if (e.type === 'roundEnd') {
         const won = e.winnerId === ME_ID, draw = e.winnerId == null;
@@ -494,6 +496,7 @@ try {
 
   function damagePlayer(amount, now, killer = null) {
     if (dead) return;
+    if (killer) feedback.hurtFrom(killer.pos);
     const res = health.takeDamage(amount, now);
     if (res.dealt <= 0) return;
     hud.damageFlash(clamp(0.35 + amount / 60, 0.35, 1));
@@ -634,6 +637,7 @@ try {
         crouching: player.crouching, sprinting: false, dead, hurt: health.hp < health.max,
       };
       weapons.update(dt, now, intent, aim, ps);
+      feedback.update(dt, player, mode === 'match' ? weapons.targets : []);
       { const tb = $('throwbar'); const on = weapons.charging && !dead; if (tb) { tb.classList.toggle('on', !!on); if (on) tb.firstElementChild.style.width = Math.round(weapons.charge * 100) + '%'; } }
       player.applyToCamera(gfx.camera, cameraOffsets()); spectateCam();   // include the kick from this frame's shots
     } else {

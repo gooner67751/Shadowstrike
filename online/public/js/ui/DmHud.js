@@ -7,7 +7,7 @@ const waitHtml = (title, s) => (s.party ? `<small>PARTY CODE</small><b style="le
   ? `<small>${title}</small><b>STARTING IN ${s.gather}</b><strong>${s.total} / ${s.max || 6} PLAYERS</strong><small>WAITING FOR MORE PLAYERS TO JOIN (${s.max || 6} MAX) - FREE ROAM</small>`
   : s.party ? `<small>${title}</small><b>WAITING FOR PLAYERS</b><strong>${s.total} / ${s.min}</strong><small>PARTY CODE ${s.party} - IT STARTS WHEN ${s.min} PLAYERS HAVE JOINED</small>`
   : `<small>${title}</small><b>WAITING FOR PLAYERS</b><strong>${s.total} / ${s.min}</strong><small>IT STARTS 15 S AFTER ${s.min} PLAYERS HAVE JOINED - FREE ROAM UNTIL THEN</small>`);
-const finalHtml = (won, s, who) => `<b>${won ? 'MATCH WON' : 'MATCH LOST'}</b><small>${won ? 'YOU' : esc(who)} REACHED ${s.winsToWin} WINS</small><small>RETURNING TO THE LOBBY IN ${s.nextIn}</small>`;
+const finalHtml = (won, s, who) => `<b>${won ? 'MATCH WON' : 'MATCH LOST'}</b><small>${won ? 'YOU' : esc(who)} ${s.winsToWin > 1 ? `REACHED ${s.winsToWin} WINS` : 'FINISHED THE LADDER'}</small><small>RETURNING TO THE LOBBY IN ${s.nextIn}</small>`;
 
 export class DmHud {
   constructor() {
