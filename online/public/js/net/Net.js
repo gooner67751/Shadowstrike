@@ -1,6 +1,13 @@
 // Client connection: a WebSocket, or - when the network blocks WebSockets (school wifi) - the same JSON messages over
 // plain HTTPS requests (server/httpTransport.js). JSON messages, a join handshake with a timeout, per-type handlers.
 
+/** The same id for every connection from this browser tab, so the server never seats it twice. */
+const SID = (() => {
+  const fresh = Math.random().toString(36).slice(2) + Date.now().toString(36);
+  try { const s = sessionStorage.getItem('ss.sid') || fresh; sessionStorage.setItem('ss.sid', s); return s; } catch { return fresh; }
+})();
+let seq = 0;
+
 /** fetch with a time limit, so a request that hangs (a filter holding it, or a sleeping server) fails instead of waiting forever. */
 async function fetchT(url, opts = {}, ms = 12000) {
   const ac = typeof AbortController !== 'undefined' ? new AbortController() : null;
@@ -70,6 +77,7 @@ export class Net {
 
   /** Resolves with the server's welcome message, rejects on error / timeout. Tries a WebSocket first, then plain HTTPS. */
   connect(join, timeoutMs = 3000, httpMs = 10000) {
+    join = { ...join, sid: SID, seq: Date.now() * 100 + (seq++ % 100) };
     return new Promise((resolve, reject) => {
       const st = { settled: false, timer: null, resolve, fail: null };
       st.fail = (why) => { if (!st.settled) { st.settled = true; clearTimeout(st.timer); this.close(); reject(new Error(why)); } };
@@ -78,7 +86,8 @@ export class Net {
         clearTimeout(st.timer); st.timer = setTimeout(() => { Net.diag.http = 'no answer'; st.fail('timeout'); }, httpMs);
         this.transport = 'http';
         this.poll = new PollTransport(Net.httpBase(), (text) => this._dispatch(text, st), () => { const was = this.open; this.open = false; if (!st.settled) st.fail('closed'); else if (was) this.handlers.close?.(); });
-        this.poll.start().then(() => { this.open = true; Net.pollOnly = true; this.poll.send({ t: 'join', ...join }); }).catch((e) => { Net.diag.http = e.name === 'AbortError' ? 'no answer' : (e.message && /^open \d+/.test(e.message) ? e.message : 'blocked or offline'); st.fail(e.message || 'error'); });
+        const poll = this.poll;
+        poll.start().then(() => { if (this.poll !== poll || (st.settled)) { poll.close(); return; } this.open = true; Net.pollOnly = true; this.poll.send({ t: 'join', ...join }); }).catch((e) => { Net.diag.http = e.name === 'AbortError' ? 'no answer' : (e.message && /^open \d+/.test(e.message) ? e.message : 'blocked or offline'); st.fail(e.message || 'error'); });
       };
       if (Net.pollOnly || typeof WebSocket === 'undefined') { viaHttp(); return; }
       // WebSocket first. If it can't open (blocked / filtered) or says nothing, fall back to HTTPS requests.

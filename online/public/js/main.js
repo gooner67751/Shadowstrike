@@ -426,6 +426,9 @@ try {
   // ---- other players in the lobby (a social room on the server; offline you just see the empty lobby) ----
   const lobbyRemote = new RemotePlayers(lobbyScene);
   let lobbyNet = null, lobbyGen = 0, lobbySendT = 0;
+  let idleOut = false;   // removed for inactivity (or replaced): wait for the player before reconnecting
+  const comeBack = () => { if (idleOut && mode === 'lobby') { idleOut = false; startLobbyNet(); } };
+  window.addEventListener('keydown', comeBack); window.addEventListener('mousedown', comeBack);
   function stopLobbyNet() { lobbyGen++; if (lobbyNet) lobbyNet.close(); lobbyNet = null; lobbyRemote.clear(); }
   function startLobbyNet() {
     stopLobbyNet(); const gen = lobbyGen; let n;
@@ -437,7 +440,9 @@ try {
       onStatus: (attempt, secs, slow) => { if (!said && (slow || secs > 6)) { said = true; chat.system('CONNECTING... THE FREE SERVER SLEEPS WHEN IDLE AND CAN TAKE UP TO A MINUTE TO WAKE UP.'); } },
     }).then((w) => {
       if (gen !== lobbyGen || mode !== 'lobby') { n.close(); return; }
-      lobbyNet = n; if (!serverProfile) syncProfile(); lobbyRemote.sync(w.players || [], n.id); chat.myId = n.id; n.on('chat', (m) => chat.receive(m)); chat.system('LOBBY CHAT: EVERYONE IN THE LOBBY SEES WHAT YOU TYPE. PRESS ENTER TO TALK.');
+      lobbyNet = n; idleOut = false;
+      for (const why of ['kicked', 'replaced']) n.on(why, () => { idleOut = true; lobbyNet = null; lobbyRemote.clear(); n.close(); chat.system(why === 'kicked' ? 'REMOVED FOR BEING INACTIVE. PRESS ANY KEY TO REJOIN.' : 'THIS TAB JOINED AGAIN ELSEWHERE.'); });
+      if (!serverProfile) syncProfile(); lobbyRemote.sync(w.players || [], n.id); chat.myId = n.id; n.on('chat', (m) => chat.receive(m)); chat.system('LOBBY CHAT: EVERYONE IN THE LOBBY SEES WHAT YOU TYPE. PRESS ENTER TO TALK.');
       n.on('close', () => { if (lobbyNet === n) { lobbyNet = null; lobbyRemote.clear(); setTimeout(() => { if (mode === 'lobby' && !lobbyNet) startLobbyNet(); }, 3000); } });
     }).catch(() => { if (gen === lobbyGen && mode === 'lobby') { chat.system(`CAN'T REACH THE ONLINE LOBBY (${Net.diagText()}). RETRYING...`); setTimeout(() => { if (gen === lobbyGen && mode === 'lobby' && !lobbyNet) startLobbyNet(); }, 8000); } });
   }
@@ -593,6 +598,7 @@ try {
     n.on('flash', (m) => hud.blind(m.s));
     n.on('votes', (m) => { vote.counts = m.counts; });
     n.on('map', (m) => { vote.finish(MAP_NAMES[m.map]); arena.setMap(m.map); hud.toast(`MAP: ${MAP_NAMES[m.map]}`, 3000); });
+    for (const why of ['kicked', 'replaced']) n.on(why, () => { if (net !== n) return; netNotice = why === 'kicked' ? 'REMOVED FOR BEING INACTIVE' : 'YOU JOINED AGAIN ELSEWHERE'; netNoticeUntil = last + 6; enterLobby(); });
     n.on('snap', (m) => { gren.syncProjectiles(m.gr || []); onlineState = m.state; dmFrozen = m.state.phase === 'countdown'; remote.sync(m.players, n.id); });
     n.on('close', () => {
       if (mode !== 'match' || net !== n) return;
