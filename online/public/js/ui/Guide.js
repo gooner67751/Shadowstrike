@@ -11,7 +11,12 @@ const KEY = 'arena-strike.howto.v1';
 export function setupGuide() {
   if (!document.head || !document.body) return;
   const style = document.createElement('style');
-  style.textContent = '#lobby-help, #dev, .sbx-keys, #debug, #overlay .controls { display: none !important; }';
+  style.textContent = '#lobby-help, #dev, .sbx-keys, #debug, #overlay .controls { display: none !important; }'
+    // every menu button: the same purple-and-black look, stacked in the middle
+    + '#overlay .panel button:not(#play), #skins-close { background: #140f22 !important; color: #e6ebf5 !important; border: 2px solid #a06bff !important; border-radius: 8px; padding: 10px 24px; font: 700 14px "Segoe UI", system-ui, sans-serif; letter-spacing: .08em; cursor: pointer; }'
+    + '#overlay .panel button:not(#play) { width: min(280px, 100%); margin: 8px auto !important; }'
+    + '#overlay .panel button:not(#play):hover, #skins-close:hover { background: #a06bff33 !important; }'
+    + '#overlay .panel #play, #fullscreen, #howto-open { display: block; margin-left: auto; margin-right: auto; }';
   document.head.appendChild(style);
   const make = (parent, tag, text, css) => { const e = document.createElement(tag); e.textContent = text; e.style.cssText = css; parent.appendChild(e); return e; };
   const button = 'margin:6px;padding:10px 24px;border-radius:8px;border:2px solid #a06bff;background:transparent;color:#e6ebf5;font-weight:700;cursor:pointer';
@@ -26,6 +31,9 @@ export function setupGuide() {
   const play = document.getElementById('play');
   if (play?.parentNode?.insertBefore) {
     const open = make(play.parentNode, 'button', 'HOW TO PLAY', '');
+    open.id = 'howto-open';
+    const before = document.getElementById('fullscreen');
+    if (before) play.parentNode.insertBefore(open, before);
     open.addEventListener('click', (e) => { e.stopPropagation(); show(); });
   }
   let seen = false; try { seen = !!localStorage.getItem(KEY); } catch { /* blocked */ }

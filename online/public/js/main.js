@@ -25,8 +25,6 @@ import { GunGame, GG_LADDER } from '../../shared/modes/GunGame.js';
 import { getWeapon } from '../../shared/weapons.js';
 import { SandboxStats } from '../../shared/sandboxStats.js';
 import { showScoreboard } from './ui/Scoreboard.js';
-import { Announcer } from './ui/Announcer.js';
-import { setupHowTo } from './ui/HowTo.js';
 import { setupGuide } from './ui/Guide.js';
 import { Feedback } from './ui/Feedback.js';
 import { DmHud } from './ui/DmHud.js';
@@ -59,8 +57,6 @@ try {
   const hud = new HUD(); hud.setArmor(0);
   const sfx = new Sfx();
   const feedback = new Feedback(sfx);
-  const announcer = new Announcer(sfx);
-  setupHowTo(document.getElementById('error'));
   // ---- player settings (sensitivity, keybinds, FOV, volume), saved in this browser ----
   let settings = loadSettings();
   const applySettings = (s) => {
@@ -445,7 +441,6 @@ try {
   }
 
   function enterLobby() {
-    announcer.reset();
     stopOnline();
     mode = 'lobby'; nearSpot = null; dead = false; deathT = 0; gren.clear(); grenadeSim.clear(); player.cancelGrapple?.();
     dm = null; gg = null; dmFrozen = false; dmKills = 0; dmHud.show(false); dmBots.forEach((b) => { b.group.visible = false; }); dummies.forEach((d) => { d.group.visible = true; });
@@ -538,7 +533,7 @@ try {
       health.hp = m.hp;
       if (m.hp <= 0 && health.alive) { health.alive = false; die(t()); }
     });
-    n.on('hit', (m) => { if (m.killed) announcer.kill(); hud.hitMarker(m.head, m.killed); fx.damageNumber(m.point, m.damage, { head: m.head, killed: m.killed }); sfx.hit(m.head, m.killed); });
+    n.on('hit', (m) => { hud.hitMarker(m.head, m.killed); fx.damageNumber(m.point, m.damage, { head: m.head, killed: m.killed }); sfx.hit(m.head, m.killed); });
     n.on('shot', (m) => {
       const o = new THREE.Vector3(...m.o); o.y -= 0.15;
       let melee = false; try { melee = !!getWeapon(m.w).melee; } catch { /* */ }
@@ -684,7 +679,6 @@ try {
   }
 
   function die(now) {
-    announcer.reset();
     dead = true; deathAt = now; deathT = 0; healLeft = 0; hud.blindT = 0;
     sfx.death();
     if (net) { netMode === 'gungame' || onlineState?.phase === 'waiting' ? hud.setDead(true, RESPAWN_SECONDS) : hud.setDead(true, 0, 'LEFT / RIGHT CLICK OR THE ARROW KEYS SWITCH PLAYER'); }
