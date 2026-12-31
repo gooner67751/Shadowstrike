@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { GameRenderer } from './core/Renderer.js';
 import { Input } from './core/Input.js';
 import { PlayerController, PLAYER } from './player/PlayerController.js';
-import { buildTestArena } from './world/TestArena.js';
+import { buildTestArena, MAP_NAMES } from './world/TestArena.js';
 import { WeaponManager } from './combat/WeaponManager.js';
 import { Effects } from './combat/Effects.js';
 import { ViewModel } from './combat/ViewModel.js';
@@ -193,11 +193,12 @@ try {
   const dmHud = new DmHud();
   dmHud.streaks.onAnnounce = (level) => sfx.streak(level);
   setupGuide();
-  const nav = new NavGrid(arena.world, arena.half);
+  const navs = [];
+  let nav = (navs[0] = new NavGrid(arena.world, arena.half)), mapTurn = 0;
   const dmBots = [1, 2, 3, 4, 5].map((n) => new Bot(matchScene, 'bot' + n, 'AI ' + n));
   let matchSkill = skillFor(1000), matchRating = null, armor = 0;
   const pickupVis = new PickupVisuals(matchScene);
-  const pickups = new Pickups({ spots: findPickupSpots(arena.world, arena.dmSpawns, { edge: arena.half - 3 }) });
+  let pickups = new Pickups({ spots: findPickupSpots(arena.world, arena.dmSpawns, { edge: arena.half - 3 }) });
   let pickupClock = 0;
   const pick = (list) => list[Math.floor(Math.random() * list.length)];
   const playerTarget = { id: 'me', get alive() { return !dead && health.alive; }, get pos() { return player.pos; }, get crouching() { return player.crouching; },
@@ -429,7 +430,13 @@ try {
     document.exitPointerLock?.();
     showScoreboard({ ...board, myId: ME_ID, onClose: () => input.requestLock(), onAgain: () => { sfx.init(); input.requestLock(); enterMatch(id, last); } });
   }
+  function useMap(n) {
+    arena.setMap(n);
+    botCtx.nav = nav = (navs[n] ||= new NavGrid(arena.world, arena.half));
+    pickups = new Pickups({ spots: findPickupSpots(arena.world, arena.dmSpawns, { edge: arena.half - 3 }) });
+  }
   function startMatch(Mode, id, now) {
+    useMap(mapTurn++ % MAP_NAMES.length);   // the maps take turns
     dealt.clear(); summary = null;
     weapons.targets = dmBots;
     matchRating = profile.rating; matchSkill = skillFor(matchRating);
@@ -440,10 +447,11 @@ try {
     dmBots.forEach((b) => m.addParticipant(b.id, b.name));
     m.cfg.minPlayers = 2;
     if (id === 'gungame') { gg = m; ggEvents(gg.update(0), now); } else { dm = m; dmEvents(dm.update(0), now); }
-    $('mode-label').textContent = `${MODES[id].name}  -  VS ${dmBots.length} BOTS (RATED ${matchRating})`;
+    $('mode-label').textContent = `${MODES[id].name}  -  VS ${dmBots.length} BOTS (RATED ${matchRating})  -  ${MAP_NAMES[arena.mapId]}`;
   }
 
   function enterMatch(id, now) {
+    arena.setMap(0);
     dmHud.streaks.reset();
     mode = 'match'; nearSpot = null; gren.clear(); grenadeSim.clear();
     loadoutOpen = false; document.body.classList.remove('loadout-open');

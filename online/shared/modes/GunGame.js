@@ -32,8 +32,9 @@ export class GunGame {
   /** Waiting phase: once enough players are here, open the join window (or start at once if it is 0 s or the room is full). */
   _maybeGather() {
     if (this.phase !== 'waiting') return;
-    if (this.total < this.cfg.minPlayers) { this.gather = null; return; }
-    if (this.total >= this.cfg.maxPlayers || !(this.cfg.joinWindow > 0)) { this.gather = null; this._start(); return; }
+    if (this.total < this.cfg.minPlayers) { this.gather = null; this.voting = null; return; }
+    if (this.voting != null) return;
+    if (this.total >= this.cfg.maxPlayers || !(this.cfg.joinWindow > 0)) { this.gather = null; this._ready(); return; }
     if (this.gather === null) this.gather = this.cfg.joinWindow;
   }
   removeParticipant(id) {
@@ -76,8 +77,12 @@ export class GunGame {
     return true;
   }
 
+  /** Enough players have gathered: hold the map vote first (when configured), then start. */
+  _ready() { if (this.cfg.vote > 0) this.voting = this.cfg.vote; else this._start(); }
+
   update(dt) {
-    if (this.phase === 'waiting' && this.gather !== null) { this.gather -= dt; if (this.gather <= 0) { this.gather = null; this._start(); } }
+    if (this.phase === 'waiting' && this.gather !== null) { this.gather -= dt; if (this.gather <= 0) { this.gather = null; this._ready(); } }
+    else if (this.phase === 'waiting' && this.voting != null) { this.voting -= dt; if (this.voting <= 0) { this.voting = null; this._events.push({ type: 'voteEnd' }); this._start(); } }
     else if (this.phase === 'countdown') {
       this.timer -= dt;
       if (this.timer <= 0) { this.phase = 'live'; this._events.push({ type: 'start', match: this.match }); }
@@ -101,7 +106,7 @@ export class GunGame {
     const me = this.players.get(myId);
     const w = this.winnerId ? this.players.get(this.winnerId) : null;
     return {
-      phase: this.phase, match: this.match, levels: this.ladder.length, total: this.total, min: this.cfg.minPlayers, max: this.cfg.maxPlayers, gather: this.gather === null ? 0 : Math.max(1, Math.ceil(this.gather)), final: this.final, winsToWin: this.cfg.winsToWin,
+      phase: this.phase, voting: this.voting == null ? 0 : Math.max(1, Math.ceil(this.voting)), match: this.match, levels: this.ladder.length, total: this.total, min: this.cfg.minPlayers, max: this.cfg.maxPlayers, gather: this.gather === null ? 0 : Math.max(1, Math.ceil(this.gather)), final: this.final, winsToWin: this.cfg.winsToWin,
       countdown: this.phase === 'countdown' ? Math.max(1, Math.ceil(this.timer)) : 0,
       nextIn: this.phase === 'over' ? Math.max(0, Math.ceil(this.timer)) : 0,
       level: me ? me.level : 0, weapon: me ? this.ladder[me.level] : null,

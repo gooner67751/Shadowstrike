@@ -37,8 +37,9 @@ export class Deathmatch {
   /** Waiting phase: once enough players are here, open the join window (or start at once if it is 0 s or the room is full). */
   _maybeGather() {
     if (this.phase !== 'waiting') return;
-    if (this.total < this.cfg.minPlayers) { this.gather = null; return; }
-    if (this.total >= this.cfg.maxPlayers || !(this.cfg.joinWindow > 0)) { this.gather = null; this.startRound(); return; }
+    if (this.total < this.cfg.minPlayers) { this.gather = null; this.voting = null; return; }
+    if (this.voting != null) return;
+    if (this.total >= this.cfg.maxPlayers || !(this.cfg.joinWindow > 0)) { this.gather = null; this._ready(); return; }
     if (this.gather === null) this.gather = this.cfg.joinWindow;
   }
 
@@ -85,8 +86,12 @@ export class Deathmatch {
   }
 
   /** Advance time. Returns (and clears) the events that happened. */
+  /** Enough players have gathered: hold the map vote first (when configured), then start. */
+  _ready() { if (this.cfg.vote > 0) this.voting = this.cfg.vote; else this.startRound(); }
+
   update(dt) {
-    if (this.phase === 'waiting' && this.gather !== null) { this.gather -= dt; if (this.gather <= 0) { this.gather = null; this.startRound(); } }
+    if (this.phase === 'waiting' && this.gather !== null) { this.gather -= dt; if (this.gather <= 0) { this.gather = null; this._ready(); } }
+    else if (this.phase === 'waiting' && this.voting != null) { this.voting -= dt; if (this.voting <= 0) { this.voting = null; this._events.push({ type: 'voteEnd' }); this.startRound(); } }
     else if (this.phase === 'countdown') {
       this.timer -= dt;
       if (this.timer <= 0) { this.phase = 'live'; this._events.push({ type: 'roundStart', round: this.round }); }
@@ -140,7 +145,7 @@ export class Deathmatch {
   getState() {
     const w = this.winnerId ? this.players.get(this.winnerId) : null;
     return {
-      phase: this.phase, round: this.round,
+      phase: this.phase, voting: this.voting == null ? 0 : Math.max(1, Math.ceil(this.voting)), round: this.round,
       countdown: this.phase === 'countdown' ? Math.max(1, Math.ceil(this.timer)) : 0,
       timeLeft: Math.max(0, Math.ceil(this.timeLeft)),
       nextIn: this.phase === 'over' ? Math.max(0, Math.ceil(this.timer)) : 0, final: this.final, winsToWin: this.cfg.winsToWin,

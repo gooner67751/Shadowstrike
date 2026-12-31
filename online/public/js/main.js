@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { GameRenderer } from './core/Renderer.js';
 import { Input } from './core/Input.js';
 import { PlayerController, PLAYER } from './player/PlayerController.js';
-import { buildTestArena } from './world/TestArena.js';
+import { buildTestArena, MAP_NAMES } from './world/TestArena.js';
 import { WeaponManager } from './combat/WeaponManager.js';
 import { Effects } from './combat/Effects.js';
 import { ViewModel } from './combat/ViewModel.js';
@@ -26,6 +26,7 @@ import { getWeapon } from '../../shared/weapons.js';
 import { SandboxStats } from '../../shared/sandboxStats.js';
 import { showScoreboard } from './ui/Scoreboard.js';
 import { setupGuide } from './ui/Guide.js';
+import { Vote } from './ui/Vote.js';
 import { Feedback } from './ui/Feedback.js';
 import { DmHud } from './ui/DmHud.js';
 import { Net } from './net/Net.js';
@@ -195,6 +196,7 @@ try {
   // Rules live in shared/modes/Deathmatch.js (pure, server-ready). Until real players exist (M7) the opponents are
   // stationary stand-in dummies: they do NOT move or shoot. They only exist so rounds, kills and spawns can be played.
   const dmHud = new DmHud();
+  const vote = new Vote();
   dmHud.streaks.onAnnounce = (level) => sfx.streak(level);
   setupGuide();
   const DM_BOTS = 3;
@@ -484,6 +486,7 @@ try {
 
   function stopOnline() {
     if (net) net.close();
+    vote.reset();
     net = null; onlineState = null; netGen++; remote.clear(); remote.targets.length = 0; pickupVis.clear(); hud.setArmor(0); gren.clear(); grenadeSim.clear();
   }
 
@@ -506,6 +509,7 @@ try {
       net = n; onlineState = w.state; dmFrozen = w.state.phase === 'countdown';
       $('mode-label').textContent = `${MODES[which].name}  -  ${party ? 'PARTY' : 'ONLINE'}${n.transport === 'http' ? ' (COMPAT MODE)' : ''}`;
       if (n.transport === 'http') hud.toast('YOUR NETWORK BLOCKS WEBSOCKETS: USING COMPATIBILITY MODE (A BIT LAGGIER)', 4000);
+      arena.setMap(w.map || 0);
       wireNet(n); chat.myId = n.id; n.on('chat', (m) => chat.receive(m)); chat.system(`${party ? 'PARTY' : MODES[which].name} CHAT: EVERYONE IN THIS ROOM SEES IT. PRESS ENTER TO TALK.`);
       remote.sync(w.players, n.id); pickupVis.sync(w.pickups || []);
     }).catch((e) => {
@@ -587,6 +591,8 @@ try {
     n.on('pull', (m) => player.startPull(m.g, m.max, m.speed));
     n.on('push', (m) => player.startShove(m.g, m.dist, m.speed));
     n.on('flash', (m) => hud.blind(m.s));
+    n.on('votes', (m) => { vote.counts = m.counts; });
+    n.on('map', (m) => { vote.reset(); arena.setMap(m.map); hud.toast(`MAP: ${MAP_NAMES[m.map]}`, 3000); });
     n.on('snap', (m) => { gren.syncProjectiles(m.gr || []); onlineState = m.state; dmFrozen = m.state.phase === 'countdown'; remote.sync(m.players, n.id); });
     n.on('close', () => {
       if (mode !== 'match' || net !== n) return;
@@ -596,6 +602,7 @@ try {
   }
 
   function enterMatch(id, now) {
+    arena.setMap(0);
     dmHud.streaks.reset();
     stopLobbyNet(); stopOnline();
     mode = 'match'; nearSpot = null;
@@ -858,6 +865,10 @@ try {
     // ---- online deathmatch ----
     if (net) {
       remote.update(dt, now); pickupVis.update(dt);
+      const voting = onlineState?.voting || 0;
+      if (onlineState?.votes) vote.counts = onlineState.votes;
+      for (const [code, map] of [['KeyZ', 0], ['KeyX', 1]]) if (voting && input.wasPressed(code)) { vote.mine = map; net.send({ t: 'vote', map }); }
+      vote.render(voting, MAP_NAMES);
       if (onlineState) { netMode === 'gungame' ? dmHud.setGunGame(onlineState, net.id, GG_NAMES) : dmHud.setState(onlineState, net.id); dmHud.showBoard(input.isDown('Tab')); }
     }
 

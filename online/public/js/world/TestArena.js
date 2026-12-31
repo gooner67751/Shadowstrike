@@ -13,11 +13,11 @@ import { patternTexture, TILE, SURFACE } from './Textures.js';
 
 /** Half the width of the playable square (metres). The whole map is ARENA_HALF * 2 across. */
 export const ARENA_HALF = 27;
+export const MAP_NAMES = ['TOWER', 'SKYBRIDGE'];
 
 export function buildTestArena(scene) {
   const world = new CollisionWorld();
-  const group = new THREE.Group();
-  scene.add(group);
+  let group;   // the map being built
 
   scene.background = new THREE.Color(0x08060f);
   scene.fog = new THREE.Fog(0x08060f, 16, 60);
@@ -95,6 +95,9 @@ export function buildTestArena(scene) {
     group.add(m);
   }
 
+  function buildMap(id) {
+    group = new THREE.Group(); scene.add(group);
+    world.boxes = []; world.ramps = [];
   // ===========================================================================
   // SHELL (a 54 x 54 m arena)
   // ===========================================================================
@@ -118,6 +121,21 @@ export function buildTestArena(scene) {
     strip(-H + 0.04, y, 0, 0.08, 0.14, H * 2 - 0.3); strip(H - 0.04, y, 0, 0.08, 0.14, H * 2 - 0.3);
   }
 
+  // ---- SKYBRIDGE: two raised platforms joined by a bridge you can fight on or under ----
+  function skybridge() {
+    for (const side of [-1, 1]) {
+      box(side * 16, 0, 0, 9, 3.6, 11, 0x5f9a96, 'brick');                      // platform
+      ramp(side * 16, 11.5, '-z', 6, 5, 0, 3.6); ramp(side * 16, -11.5, '+z', 6, 5, 0, 3.6);
+      box(side * 17, 3.6, 0, 2, 1.2, 3, 0x8a7cc8, 'plate');                      // cover on the platform
+      box(0, 0, side * 16, 12, 1.2, 4, 0xe0623f, 'container'); box(0, 1.2, side * 16, 5, 1.2, 4, 0x3f8fe0, 'container');
+      for (const x of [-7, 7]) box(x, 0, side * 9, 2, 3, 2, 0x6a7aa8, 'metal');   // pillars
+      for (const x of [-20, 20]) { box(x, 0, side * 19, 4, 1.2, 4, 0xa08a58, 'container'); box(x, 1.2, side * 19, 2, 1.2, 2, 0x4fc080, 'container'); }
+    }
+    box(0, 3.2, 0, 23, 0.4, 4, 0x8a6a9a, 'metal');                               // the bridge
+    strip(0, 3.4, -2.04, 23, 0.08, 0.06); strip(0, 3.4, 2.04, 23, 0.08, 0.06);
+  }
+
+  if (id === 1) skybridge(); else {
   // ===========================================================================
   // BIG obstacles around a central tower. Every one of them can be climbed (ramps or 1.2 m steps).
   // ===========================================================================
@@ -161,6 +179,8 @@ export function buildTestArena(scene) {
   stack(-18, 0, 12, 4.5, true);
   box(23, 0, 0, 4, 1.2, 4, cc[1], 'container'); box(23, 1.2, 0, 2, 1.2, 2, cc[2], 'container');
 
+  }
+
   // ---- spawn points: spread over open ground (deterministic: farthest-point sampling), facing the middle ----
   const open = [];
   for (let z = -H + 1.5; z <= H - 1.4; z += 1) for (let x = -H + 1.5; x <= H - 1.4; x += 1) {
@@ -175,12 +195,26 @@ export function buildTestArena(scene) {
   }
   const dmSpawns = picked.map(([x, z]) => ({ x, y: 0.1, z, yaw: Math.atan2(x, z) }));
 
+    return { group, boxes: world.boxes, ramps: world.ramps, dmSpawns };
+  }
+
+  const maps = [buildMap(0), buildMap(1)];
+  const dmSpawns = [];
+  /** Swap which map is shown and collided with. The same world and spawn list objects stay in use. */
+  function setMap(id) {
+    const m = maps[id] || maps[0];
+    world.boxes = m.boxes; world.ramps = m.ramps; dmSpawns.splice(0, dmSpawns.length, ...m.dmSpawns);
+    for (const other of maps) other.group.visible = other === m;
+    api.mapId = maps.indexOf(m);
+  }
+
   const sky = buildSky(scene);
 
-  return {
+  const api = {
+    maps, setMap, mapId: 0,
     world,
     sky,
-    half: H,
+    half: ARENA_HALF,
     // Training dummies (sandbox). Standing at spawnPoints[0] and looking north gives targets at ~10, 8 and 3-5 m, plus one on the tower.
     dummies: [
       { x: 0, z: 6 }, { x: 4, z: 9 }, { x: -3, z: 12, path: { axis: 'x', range: 2, speed: 2.2 } },
@@ -195,4 +229,6 @@ export function buildTestArena(scene) {
       { x: 14, y: 0.1, z: 8, yaw: Math.PI * 0.75 },
     ],
   };
+  setMap(0);
+  return api;
 }
