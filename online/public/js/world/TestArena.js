@@ -131,8 +131,17 @@ export function buildTestArena(scene) {
       for (const x of [-7, 7]) box(x, 0, side * 9, 2, 3, 2, 0x6a7aa8, 'metal');   // pillars
       for (const x of [-20, 20]) { box(x, 0, side * 19, 4, 1.2, 4, 0xa08a58, 'container'); box(x, 1.2, side * 19, 2, 1.2, 2, 0x4fc080, 'container'); }
     }
-    box(0, 3.2, 0, 23, 0.4, 4, 0x8a6a9a, 'metal');                               // the bridge
-    strip(0, 3.4, -2.04, 23, 0.08, 0.06); strip(0, 3.4, 2.04, 23, 0.08, 0.06);
+    // THE BRIDGE: a wide orange deck with rails, four tall towers, overhead beams and glowing edges
+    box(0, 3.2, 0, 23, 0.4, 8, 0xe07a3f, 'metal');
+    for (const z of [-3.85, 3.85]) box(0, 3.6, z, 23, 0.7, 0.3, 0xffb257, 'plate');      // jumpable side rails
+    for (const x of [-6, 6]) {
+      for (const z of [-4.6, 4.6]) box(x, 0, z, 1, 10, 1.2, 0xd9553a, 'metal');          // towers
+      box(x, 10, 0, 1, 0.8, 10.4, 0xd9553a, 'metal');                                    // crossbeam
+      strip(x, 9.95, 0, 0.3, 0.08, 7.9);
+    }
+    for (const z of [-4.04, 4.04]) strip(0, 3.4, z, 10.8, 0.14, 0.06);
+    for (const z of [-3.85, 3.85]) strip(0, 4.36, z, 22.8, 0.08, 0.12);
+    for (const z of [-4.6, 4.6]) strip(0, 8.6, z, 10.8, 0.12, 0.12);                     // cables between the towers
   }
 
   if (id === 1) skybridge(); else {
