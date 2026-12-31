@@ -196,7 +196,7 @@ try {
   // Rules live in shared/modes/Deathmatch.js (pure, server-ready). Until real players exist (M7) the opponents are
   // stationary stand-in dummies: they do NOT move or shoot. They only exist so rounds, kills and spawns can be played.
   const dmHud = new DmHud();
-  const vote = new Vote();
+  const vote = new Vote({ release: () => document.exitPointerLock?.(), resume: () => input.requestLock() });
   dmHud.streaks.onAnnounce = (level) => sfx.streak(level);
   setupGuide();
   const DM_BOTS = 3;
@@ -592,7 +592,7 @@ try {
     n.on('push', (m) => player.startShove(m.g, m.dist, m.speed));
     n.on('flash', (m) => hud.blind(m.s));
     n.on('votes', (m) => { vote.counts = m.counts; });
-    n.on('map', (m) => { vote.reset(); arena.setMap(m.map); hud.toast(`MAP: ${MAP_NAMES[m.map]}`, 3000); });
+    n.on('map', (m) => { vote.finish(MAP_NAMES[m.map]); arena.setMap(m.map); hud.toast(`MAP: ${MAP_NAMES[m.map]}`, 3000); });
     n.on('snap', (m) => { gren.syncProjectiles(m.gr || []); onlineState = m.state; dmFrozen = m.state.phase === 'countdown'; remote.sync(m.players, n.id); });
     n.on('close', () => {
       if (mode !== 'match' || net !== n) return;
@@ -867,8 +867,7 @@ try {
       remote.update(dt, now); pickupVis.update(dt);
       const voting = onlineState?.voting || 0;
       if (onlineState?.votes) vote.counts = onlineState.votes;
-      for (const [code, map] of [['KeyZ', 0], ['KeyX', 1]]) if (voting && input.wasPressed(code)) { vote.mine = map; net.send({ t: 'vote', map }); }
-      vote.render(voting, MAP_NAMES);
+      vote.render(voting, MAP_NAMES, (map) => net?.send({ t: 'vote', map }));
       if (onlineState) { netMode === 'gungame' ? dmHud.setGunGame(onlineState, net.id, GG_NAMES) : dmHud.setState(onlineState, net.id); dmHud.showBoard(input.isDown('Tab')); }
     }
 
