@@ -26,6 +26,7 @@ import { Pickups, findPickupSpots, evadeChance, PICKUPS } from '../../shared/pic
 import { rateMatch, placesFromStandings } from '../../shared/rating.js';
 import { PickupVisuals } from './world/PickupVisuals.js';
 import { playerHitboxes } from '../../shared/combat.js';
+import { showScoreboard } from './ui/Scoreboard.js';
 import { Feedback } from './ui/Feedback.js';
 import { DmHud } from './ui/DmHud.js';
 import { GrenadeFx } from './combat/GrenadeFx.js';
@@ -94,6 +95,7 @@ try {
       if (mode === 'match' && !dm && !gg && !net) sbStats.record(target, damage, killed, head, last);
       if (gg && killed && target.id) { if (gg.recordKill(ME_ID, target.id, { weapon: weapons.current?.def.name, headshot: head })) dmKills++; }
       if (dm && killed && target.id) { if (dm.recordKill(ME_ID, target.id, { weapon: weapons.current?.def.name, headshot: head })) dmKills++; }
+      addDamage(ME_ID, damage);
       hud.hitMarker(head, killed);
       fx.damageNumber(point, damage, { head, killed });
       sfx.hit(head, killed);
@@ -136,6 +138,7 @@ try {
         if (id === 'me') { damagePlayer(amount, last, owner); return; }
         const t = targetById(id); if (!t) return;
         const res = t.takeDamage(amount, { source: owner || me, weapon: kind, now: last });
+        if (owner && owner !== t) addDamage(owner.id, res.dealt);
         if (owner) { if (res.killed && owner !== t) (dm || gg)?.recordKill(owner.id, t.id, { weapon: owner.def.name }); else if (res.killed) (dm || gg)?.recordKill(null, t.id); }
         else hooks.onHit({ target: t, point: [t.group.position.x, t.group.position.y + 1, t.group.position.z], damage: res.dealt ?? amount, head: false, killed: !!res.killed });
       },
@@ -187,7 +190,7 @@ try {
   // ---- Deathmatch (M4) ----
   const dmHud = new DmHud();
   const nav = new NavGrid(arena.world, arena.half);
-  const dmBots = ['Viper', 'Ghost', 'Rook', 'Nova', 'Blaze'].map((n, i) => new Bot(matchScene, 'bot' + (i + 1), n));
+  const dmBots = [1, 2, 3, 4, 5].map((n) => new Bot(matchScene, 'bot' + n, 'AI ' + n));
   let matchSkill = skillFor(1000), matchRating = null, armor = 0;
   const pickupVis = new PickupVisuals(matchScene);
   const pickups = new Pickups({ spots: findPickupSpots(arena.world, arena.dmSpawns, { edge: arena.half - 3 }) });
@@ -212,6 +215,7 @@ try {
       if (Math.random() < evadeChance(worn)) amount /= 2;
       if (target === playerTarget) { damagePlayer(amount, last, bot); return; }
       const res = target.takeDamage(amount, { source: bot, now: last });
+      addDamage(bot.id, res.dealt);
       if (res.killed) (dm || gg)?.recordKill(bot.id, target.id, { weapon: bot.def.name });
     },
   };
@@ -334,7 +338,7 @@ try {
     for (const e of events) {
       if (e.type === 'countdown') { ggStartMatch(now); dmFrozen = true; }
       else if (e.type === 'start') { dmFrozen = false; sfx.respawn(); }
-      else if (e.type === 'seriesEnd') { seriesWinner = e.winnerName; ratingNote = settleRating(); }
+      else if (e.type === 'seriesEnd') { seriesWinner = e.winnerName; ratingNote = settleRating(); summary = { winner: e.winnerName, rating: ratingNote, rows: e.standings.map((r) => ({ ...r, damage: dealt.get(r.id) || 0 })) }; }
       else if (e.type === 'seriesOver') pendingLobby = `MATCH OVER - ${seriesWinner ?? 'SOMEONE'} REACHED 3 WINS  |  ${ratingNote}`;
       else if (e.type === 'elimination') {
         dmHud.feed(e, ME_ID);
@@ -352,7 +356,7 @@ try {
     for (const e of events) {
       if (e.type === 'roundCountdown') { dmStartRound(now); dmFrozen = true; }
       else if (e.type === 'roundStart') { dmFrozen = false; sfx.respawn(); }
-      else if (e.type === 'seriesEnd') { seriesWinner = e.winnerName; ratingNote = settleRating(); }
+      else if (e.type === 'seriesEnd') { seriesWinner = e.winnerName; ratingNote = settleRating(); summary = { winner: e.winnerName, rating: ratingNote, rows: e.standings.map((r) => ({ ...r, damage: dealt.get(r.id) || 0 })) }; }
       else if (e.type === 'seriesOver') pendingLobby = `MATCH OVER - ${seriesWinner ?? 'SOMEONE'} WON GUN GAME  |  ${ratingNote}`;
       else if (e.type === 'elimination') dmHud.feed(e, ME_ID);
       else if (e.type === 'roundEnd') {
@@ -409,10 +413,20 @@ try {
     setPrompt('');
   }
 
+  let summary = null;
   let seriesWinner = null, ratingNote = '', netNotice = '', netNoticeUntil = 0;
   const net = null;   // singleplayer: there is no server
 
+  const dealt = new Map();   // damage done by each fighter this match
+  const addDamage = (id, n) => dealt.set(id, (dealt.get(id) || 0) + (n || 0));
+  function showSummary(id) {
+    if (!summary) return;
+    const board = summary; summary = null;
+    document.exitPointerLock?.();
+    showScoreboard({ ...board, myId: ME_ID, onClose: () => input.requestLock(), onAgain: () => { sfx.init(); input.requestLock(); enterMatch(id, last); } });
+  }
   function startMatch(Mode, id, now) {
+    dealt.clear(); summary = null;
     weapons.targets = dmBots;
     matchRating = profile.rating; matchSkill = skillFor(matchRating);
     const m = new Mode();
@@ -502,6 +516,7 @@ try {
     hud.damageFlash(clamp(0.35 + amount / 60, 0.35, 1));
     flinchRoll = (Math.random() - 0.5) * 0.12; flinchPitch = 0.03;
     sfx.hurt();
+    if (killer) addDamage(killer.id, res.dealt ?? amount);
     if (res.killed) die(now, killer);
   }
 
@@ -665,7 +680,7 @@ try {
       dmHud.showBoard(input.isDown('Tab'));
     }
 
-    if (pendingLobby) { const msg = pendingLobby; pendingLobby = null; netNotice = msg; enterLobby(); netNoticeUntil = last + 5; gfx.render(); input.endFrame(); return; }
+    if (pendingLobby) { const msg = pendingLobby; pendingLobby = null; netNotice = msg; const again = dm ? 'deathmatch' : 'gungame'; enterLobby(); showSummary(again); netNoticeUntil = last + 5; gfx.render(); input.endFrame(); return; }
 
     // ---- deathmatch round flow ----
     if (dm) {

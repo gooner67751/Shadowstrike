@@ -24,6 +24,7 @@ import { Deathmatch, assignSpawns } from '../../shared/modes/Deathmatch.js';
 import { GunGame, GG_LADDER } from '../../shared/modes/GunGame.js';
 import { getWeapon } from '../../shared/weapons.js';
 import { SandboxStats } from '../../shared/sandboxStats.js';
+import { showScoreboard } from './ui/Scoreboard.js';
 import { Feedback } from './ui/Feedback.js';
 import { DmHud } from './ui/DmHud.js';
 import { Net } from './net/Net.js';
@@ -483,6 +484,7 @@ try {
     net = null; onlineState = null; netGen++; remote.clear(); remote.targets.length = 0; pickupVis.clear(); hud.setArmor(0); gren.clear(); grenadeSim.clear();
   }
 
+  let summary = null;          // scoreboard rows sent by the server when a match ends
   let pendingParty = null;      // 'new' or a CODE while a private party is being hosted / joined
   function startOnline(now, which = 'deathmatch') {
     const party = pendingParty; pendingParty = null;
@@ -508,7 +510,7 @@ try {
       if (e && e.message === 'noparty') { enterLobby(); hud.toast('NO PARTY WITH THAT CODE (IT MAY HAVE ENDED)', 3500); return; }
       if (e && e.message === 'busy') { enterLobby(); hud.toast('TOO MANY PARTIES RIGHT NOW. TRY AGAIN SOON', 3500); return; }
       if (party) { enterLobby(); hud.toast('COULD NOT REACH THE SERVER FOR A PARTY', 3500); return; }
-      if (e && e.message === 'full') { enterLobby(); hud.toast('THAT MATCH IS FULL (6 PLAYERS MAX)', 3000); return; }
+      if (e && e.message === 'full') { enterLobby(); hud.toast('THAT MATCH IS FULL', 3000); return; }
       dmFrozen = false; offline(`server unreachable: ${Net.diagText()}`);
     });
   }
@@ -556,6 +558,7 @@ try {
       saveProfile(profile);
     });
     n.on('rating', (m) => { profile.rating = m.rating; profile.games = m.games; profile.peak = Math.max(profile.peak || 0, m.rating); saveProfile(profile); ratingNote = `RATING ${m.rating} (${m.delta >= 0 ? '+' : ''}${m.delta})  -  PLACE ${m.place}/${m.of}  -  ${m.rounds ?? 0} ${seriesLabel()} WON`; });
+    n.on('summary', (m) => { summary = m; });
     n.on('weapon', (m) => { weapons.setWeapon(1, m.id, t()); weapons.setWeapon(2, null, t()); if (weapons.slot !== 1) weapons.switchTo(1, t()); weapons.refillAll(); });
     n.on('ev', (m) => {
       const e = m.e;
@@ -566,7 +569,14 @@ try {
       }
       else if (e.type === 'roundStart' || e.type === 'start') sfx.respawn();
       else if (e.type === 'seriesEnd') seriesWinner = e.winnerName;
-      else if (e.type === 'seriesOver') { netNotice = `MATCH OVER - ${seriesWinner ?? 'SOMEONE'} WON GUN GAME` + (ratingNote ? '  |  ' + ratingNote : ''); ratingNote = ''; enterLobby(); netNoticeUntil = last + 5; }
+      else if (e.type === 'seriesOver') {
+        const id = netMode, party = onlineState?.party, board = summary && { ...summary, winner: seriesWinner, rating: ratingNote, myId: n.id };
+        netNotice = `MATCH OVER - ${seriesWinner ?? 'SOMEONE'} WON` + (ratingNote ? '  |  ' + ratingNote : ''); ratingNote = ''; summary = null; enterLobby(); netNoticeUntil = last + 5;
+        if (board) {
+          document.exitPointerLock?.();
+          showScoreboard({ ...board, onClose: () => input.requestLock(), onAgain: () => { sfx.init(); input.requestLock(); pendingParty = party || null; enterMatch(id, last); } });
+        }
+      }
       // (kills / wins / XP are recorded by the server, which sends a 'profile' message with the new totals)
     });
     n.on('boom', (m) => { gren.boom(m); sfx.boom(m.kind, 1 - Math.hypot(m.pos[0] - player.pos[0], m.pos[2] - player.pos[2]) / 45); });
