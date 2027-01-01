@@ -492,6 +492,8 @@ try {
   function stopOnline() {
     if (net) net.close();
     vote.reset();
+    // nothing from this match may follow the player out of it
+    summary = null; ratingNote = ''; netReload = false; netDash = false; hud.blindT = 0; hud.setDead(false); spec.reset();
     net = null; onlineState = null; netGen++; remote.clear(); remote.targets.length = 0; pickupVis.clear(); hud.setArmor(0); gren.clear(); grenadeSim.clear();
   }
 
@@ -597,7 +599,7 @@ try {
     n.on('push', (m) => player.startShove(m.g, m.dist, m.speed));
     n.on('flash', (m) => hud.blind(m.s));
     n.on('votes', (m) => { vote.counts = m.counts; });
-    n.on('map', (m) => { vote.finish(MAP_NAMES[m.map]); arena.setMap(m.map); hud.toast(`MAP: ${MAP_NAMES[m.map]}`, 3000); });
+    n.on('map', (m) => { if (onlineState) onlineState.voting = 0; vote.finish(MAP_NAMES[m.map]); arena.setMap(m.map); hud.toast(`MAP: ${MAP_NAMES[m.map]}`, 3000); });
     for (const why of ['kicked', 'replaced']) n.on(why, () => { if (net !== n) return; netNotice = why === 'kicked' ? 'REMOVED FOR BEING INACTIVE' : 'YOU JOINED AGAIN ELSEWHERE'; netNoticeUntil = last + 6; enterLobby(); });
     n.on('snap', (m) => { gren.syncProjectiles(m.gr || []); onlineState = m.state; dmFrozen = m.state.phase === 'countdown'; remote.sync(m.players, n.id); });
     n.on('close', () => {

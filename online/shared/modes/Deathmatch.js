@@ -52,6 +52,8 @@ export class Deathmatch {
       this._events.push({ type: 'elimination', killerId: null, victimId: id, killerName: null, victimName: p.name, weapon: null, headshot: false, left: true });
     }
     this.players.delete(id);
+    // the last player left: forget this match, so whoever comes next starts fresh (with a new map vote)
+    if (this.total === 0) { this.phase = 'waiting'; this.round = 0; this.final = false; this.gather = null; this.voting = null; this.winnerId = null; return true; }
     if (this.phase === 'live') this._checkEnd();
     else if (this.phase === 'countdown' && this.total < this.cfg.minPlayers) this.phase = 'waiting';
     if (this.phase === 'waiting') this._maybeGather();

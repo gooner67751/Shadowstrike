@@ -39,6 +39,8 @@ export class GunGame {
   }
   removeParticipant(id) {
     if (!this.players.delete(id)) return false;
+    // the last player left: forget this match, so whoever comes next starts fresh (with a new map vote)
+    if (this.total === 0) { this.phase = 'waiting'; this.round = 0; this.final = false; this.gather = null; this.voting = null; this.winnerId = null; return true; }
     if (this.phase === 'live' && this.total < 2) { this.phase = 'waiting'; this.gather = null; }       // nobody left to play against
     else if (this.phase === 'countdown' && this.total < this.cfg.minPlayers) { this.phase = 'waiting'; this.gather = null; }
     if (this.phase === 'waiting') this._maybeGather();

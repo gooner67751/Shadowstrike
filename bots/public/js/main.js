@@ -406,6 +406,7 @@ try {
   function enterLobby() {
     if (matchRating !== null) { netNotice = 'LEFT THE MATCH: COUNTS AS A LOSS  |  ' + settleRating(true); netNoticeUntil = last + 5; }
     armor = 0; pickupVis.clear();
+    hud.blindT = 0; hud.setDead(false);   // leaving while dead or flashed must not follow you out
     mode = 'lobby'; nearSpot = null; hud.setArmor(0); dead = false; deathT = 0; gren.clear(); grenadeSim.clear(); player.cancelGrapple?.();
     dm = null; gg = null; dmFrozen = false; dmKills = 0; dmHud.show(false); dmBots.forEach((b) => { b.group.visible = false; }); dummies.forEach((d) => { d.group.visible = true; });
     loadoutOpen = false; document.body.classList.remove('loadout-open');
