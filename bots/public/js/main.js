@@ -22,7 +22,7 @@ import { GunGame, GG_LADDER } from '../../shared/modes/GunGame.js';
 import { getWeapon } from '../../shared/weapons.js';
 import { SandboxStats } from '../../shared/sandboxStats.js';
 import { Bot, NavGrid, skillFor } from './ai/Bot.js';
-import { Pickups, findPickupSpots, evadeChance, PICKUPS } from '../../shared/pickups.js';
+import { Pickups, findPickupSpots, evadeChance, PICKUPS, GG_PICKUPS, DROP_UTILITIES } from '../../shared/pickups.js';
 import { rateMatch, placesFromStandings } from '../../shared/rating.js';
 import { PickupVisuals } from './world/PickupVisuals.js';
 import { playerHitboxes } from '../../shared/combat.js';
@@ -135,6 +135,7 @@ try {
     },
     hooks: {
       damage: (id, amount, ownerId, kind) => {
+        if (last < safeUntil) return;
         const owner = dmBots.find((b) => b.id === ownerId);
         if (owner) amount *= owner.skill.dmg;
         if (id === 'me') { damagePlayer(amount, last, owner); return; }
@@ -216,6 +217,7 @@ try {
       if (near > 0.15) sfx.shoot(def.sound);
     },
     onDamage: (bot, target, amount) => {
+      if (last < safeUntil) return;
       const worn = target === playerTarget ? armor : target.armor;
       if (Math.random() < evadeChance(worn)) amount /= 2;
       if (target === playerTarget) { damagePlayer(amount, last, bot); return; }
@@ -231,7 +233,8 @@ try {
     const gear = [pick(['knife', 'med_kit', 'shockwave_grenade', 'vortex_grenade', 'grappling_hook']), pick(['frag_grenade', 'smoke_grenade', 'flash_grenade', 'incendiary_grenade'])];
     b.arm(getWeapon(Math.random() < 0.15 ? 'ricochet' : main.id), gear.map(getWeapon));
   }
-  function spawnBot(b, s) { b.skill = matchSkill; b.armor = 0; armBot(b); b.spawnAt(s, arena.world); }
+  const protect = (b) => { const hit = b.takeDamage.bind(b); if (!b.guarded) { b.guarded = true; b.takeDamage = (n, info) => (last < safeUntil ? { dealt: 0, killed: false, hp: b.health.hp } : hit(n, info)); } };
+  function spawnBot(b, s) { protect(b); b.skill = matchSkill; b.armor = 0; armBot(b); b.spawnAt(s, arena.world); }
 
   function resetItems() { grenadeSim.clear(); gren.clear(); pickups.reset(pickupClock); pickupVis.clear(); pickupVis.sync(pickups.list()); armor = 0; hud.setArmor(0); }
   const thrownSlot = () => [4, 3].map((n) => weapons.slots[n]).find((w) => w?.def.grenade && w.mag < 1);
@@ -239,9 +242,10 @@ try {
   function stepPickups(dt) {
     let changed = pickups.update(pickupClock += dt);
     if (!dead) {
-      const it = pickups.near(player.pos, (c) => (c.type === 'armor' ? armor < PICKUPS.armor.max : c.type === 'grenade' ? !!thrownSlot() : !!lowSlot()));
+      const it = pickups.near(player.pos, (c) => (c.type === 'armor' ? armor < PICKUPS.armor.max : DROP_UTILITIES[c.type] ? true : c.type === 'grenade' ? !!thrownSlot() : !!lowSlot()));
       if (it) {
         if (it.type === 'armor') { hud.setArmor(++armor); hud.toast(`+ARMOR  (${armor}/5)`); }
+        else if (DROP_UTILITIES[it.type]) { const { slot, ids } = DROP_UTILITIES[it.type], id = pick(ids); weapons.setWeapon(slot, id, last); hud.toast(`+${getWeapon(id).name.toUpperCase()}  (PRESS ${slot})`, 2000); }
         else if (it.type === 'grenade') { thrownSlot().mag = 1; hud.toast('+GRENADE'); }
         else { const w = lowSlot(); w.reserve = Math.min(w.def.reserve, w.reserve + PICKUPS.ammo.amount); hud.toast('+AMMO'); }
         pickups.take(it.id, pickupClock); sfx.pickup(); changed = true;
@@ -250,8 +254,8 @@ try {
     for (const b of dmBots) {   // bots grab armor and grenades too (their ammo is unlimited)
       if (!b.alive || !b.group.visible) continue;
       const spent = () => b.gear.find((g) => g.used && g.def.grenade);
-      const it = pickups.near(b.pos, (c) => (c.type === 'armor' ? b.armor < PICKUPS.armor.max : c.type === 'grenade' && !!spent()));
-      if (it) { if (it.type === 'armor') b.armor++; else spent().used = false; pickups.take(it.id, pickupClock); changed = true; }
+      const it = pickups.near(b.pos, (c) => (c.type === 'armor' ? b.armor < PICKUPS.armor.max : (c.type === 'grenade' && !!spent()) || !!DROP_UTILITIES[c.type]));
+      if (it) { if (it.type === 'armor') b.armor++; else if (DROP_UTILITIES[it.type]) { const d = DROP_UTILITIES[it.type]; b.gear = [...b.gear.filter((g) => !d.ids.includes(g.def.id)), { def: getWeapon(pick(d.ids)), used: false }]; } else spent().used = false; pickups.take(it.id, pickupClock); changed = true; }
     }
     if (changed) pickupVis.sync(pickups.list());
     pickupVis.update(dt);
@@ -275,7 +279,15 @@ try {
     const room = (s) => Math.min(99, ...alive.map((e) => Math.hypot(e.pos[0] - s.x, e.pos[2] - s.z))) + Math.random() * 6;
     return arena.dmSpawns.map((s) => [room(s), s]).sort((a, b) => b[0] - a[0])[0][1];
   }
+  function healKiller(e) {
+    if (!gg || e.type !== 'elimination' || !e.killerId) return;
+    if (e.killerId === ME_ID) { if (!dead) health.heal(health.max); }
+    else { const b = dmBots.find((x) => x.id === e.killerId); if (b?.alive) { b.health.heal(b.health.max); b._drawLabel(); } }
+  }
   function updateBots(dt, now) {
+    const phase = (dm || gg)?.phase ?? null;
+    if (phase === 'live' && wasPhase === 'countdown') { safeUntil = last + 5; hud.toast('SPAWN PROTECTION: 5s', 5000); }
+    wasPhase = phase;
     botCtx.active = !dmFrozen && (dm || gg)?.phase === 'live';
     if (dm || gg) stepPickups(dt);
     for (const b of dmBots) {
@@ -341,6 +353,7 @@ try {
   }
   function ggEvents(events, now) {
     for (const e of events) {
+      healKiller(e);
       if (e.type === 'countdown') { ggStartMatch(now); dmFrozen = true; }
       else if (e.type === 'start') { dmFrozen = false; sfx.respawn(); }
       else if (e.type === 'seriesEnd') { seriesWinner = e.winnerName; ratingNote = settleRating(); summary = { winner: e.winnerName, rating: ratingNote, rows: e.standings.map((r) => ({ ...r, damage: dealt.get(r.id) || 0 })) }; }
@@ -431,12 +444,14 @@ try {
     document.exitPointerLock?.();
     showScoreboard({ ...board, myId: ME_ID, onClose: () => input.requestLock(), onAgain: () => { sfx.init(); input.requestLock(); enterMatch(id, last); } });
   }
+  let pickupDefs = PICKUPS, safeUntil = 0, wasPhase = null;   // spawn protection: 5 s after each start
   function useMap(n) {
     arena.setMap(n);
     botCtx.nav = nav = (navs[n] ||= new NavGrid(arena.world, arena.half));
-    pickups = new Pickups({ spots: findPickupSpots(arena.world, arena.dmSpawns, { edge: arena.half - 3 }) });
+    pickups = new Pickups({ spots: findPickupSpots(arena.world, arena.dmSpawns, { edge: arena.half - 3 }), defs: pickupDefs });
   }
   function startMatch(Mode, id, now) {
+    pickupDefs = id === 'gungame' ? GG_PICKUPS : PICKUPS; safeUntil = 0; wasPhase = null;
     useMap(mapTurn++ % MAP_NAMES.length);   // the maps take turns
     dealt.clear(); summary = null;
     weapons.targets = dmBots;

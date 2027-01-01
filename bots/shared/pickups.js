@@ -9,6 +9,13 @@ export const PICKUPS = {
 };
 export const PICKUP_RADIUS = 1.3;
 
+/** Gun Game: grenade drops become red (random primary utility) and blue (random secondary utility). */
+export const GG_PICKUPS = { ammo: PICKUPS.ammo, armor: PICKUPS.armor, red: { count: 4, respawn: 25 }, blue: { count: 4, respawn: 25 } };
+export const DROP_UTILITIES = {
+  red: { slot: 3, ids: ['knife', 'med_kit', 'shockwave_grenade', 'vortex_grenade', 'grappling_hook'] },
+  blue: { slot: 4, ids: ['frag_grenade', 'smoke_grenade', 'flash_grenade', 'incendiary_grenade'] },
+};
+
 /** Chance (0..1) that one bullet is evaded for a player wearing `pieces` armor. */
 export const evadeChance = (pieces) => Math.min(PICKUPS.armor.max, Math.max(0, pieces)) * PICKUPS.armor.evadeEach;
 
@@ -25,7 +32,8 @@ export function findPickupSpots(world, avoid = [], { step = 2, edge = 15, clear 
 
 export class Pickups {
   /** @param {{spots:{x:number,y:number,z:number}[], rng?:()=>number}} o */
-  constructor({ spots, rng = Math.random }) {
+  constructor({ spots, rng = Math.random, defs = PICKUPS }) {
+    this.defs = defs;
     this.spots = spots; this.rng = rng; this.items = []; this.pending = []; this.nextId = 1; this.version = 0;
     this.reset(0);
   }
@@ -33,7 +41,7 @@ export class Pickups {
   /** New round: scatter the full set again. */
   reset(now) {
     this.items = []; this.pending = [];
-    for (const type of Object.keys(PICKUPS)) for (let i = 0; i < PICKUPS[type].count; i++) this._place(type);
+    for (const type of Object.keys(this.defs)) for (let i = 0; i < this.defs[type].count; i++) this._place(type);
     this.version++;
   }
 
@@ -68,7 +76,7 @@ export class Pickups {
     const i = this.items.findIndex((it) => it.id === id);
     if (i < 0) return null;
     const [it] = this.items.splice(i, 1);
-    this.pending.push({ type: it.type, at: now + PICKUPS[it.type].respawn });
+    this.pending.push({ type: it.type, at: now + this.defs[it.type].respawn });
     this.version++;
     return it;
   }

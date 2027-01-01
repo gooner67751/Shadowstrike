@@ -1,6 +1,6 @@
 // "How to Play" panel: shown on the first visit, reopened from the menu. The on-screen instructions it replaces are hidden.
 const SECTIONS = [
-  ['The goal', 'Walk into a glowing portal. Deathmatch: be the last one standing, first to 3 rounds wins. Gun Game: every kill gives you a new weapon, finish them all to win. Sandbox: practice.'],
+  ['The goal', 'Walk into a glowing portal. Deathmatch: be the last one standing, first to 3 rounds wins. Gun Game: every kill heals you and gives you a new weapon, finish them all to win. Sandbox: practice.'],
   ['Move', 'W A S D move · Mouse look · Space jump · E dash · Ctrl or C crouch (also silences your steps)'],
   ['Fight', 'Left click shoot · Shift aim · R reload · 1 2 weapons · 3 4 gadgets · Q or wheel swap · Tab standings'],
   ['Menus', 'F loadout (at the lobby station) · K settings (lobby) · Esc pause · P private party (online)'],

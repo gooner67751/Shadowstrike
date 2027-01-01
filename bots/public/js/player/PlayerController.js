@@ -181,7 +181,12 @@ export class PlayerController {
     this.camOffset *= Math.exp(-dt * 16);
     if (Math.abs(this.camOffset) < 1e-4) this.camOffset = 0;
     if (pulling && (r.hitX || r.hitZ || r.hitY)) this.grapple = null;     // bumped into something: let go
-    if (dashing && (r.hitX || r.hitZ || (r.hitY && this.dash[1] > 0.1))) this.dashT = 0;   // a wall stops the dash
+    if (dashing && (r.hitX || r.hitZ || (r.hitY && this.dash[1] > 0.1))) {
+      this.dashT = 0;
+      const h = Math.hypot(this.vel[0], this.vel[2]);
+      if (h > 7) { this.vel[0] *= 7 / h; this.vel[2] *= 7 / h; }   // drop to the normal post-dash speed, never keep 19 m/s
+      this.vel[1] = Math.min(this.vel[1], 7);
+    }   // a wall stops the dash
     if (r.hitX) this.vel[0] = 0;
     if (r.hitZ) this.vel[2] = 0;
     if (r.hitY) this.vel[1] = 0;
