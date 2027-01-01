@@ -9,9 +9,10 @@ import { levelFromXp } from '../profile/Profile.js';
 // Same rule as the arena: boxes only touch, never overlap (no z-fighting). `npm run check` verifies it.
 
 export const PORTALS = [
-  { id: 'deathmatch', name: 'DEATHMATCH', tagline: 'Fight other players. Last survivor wins.', color: 0xff5a4a, x: -12 },
-  { id: 'gungame', name: 'GUN GAME', tagline: 'Get kills, upgrade your weapon, reach the final weapon first.', color: 0xffc83d, x: 0 },
-  { id: 'sandbox', name: 'SANDBOX', tagline: 'Practice with weapons and test your damage.', color: 0xa06bff, x: 12 },
+  { id: 'deathmatch', name: 'DEATHMATCH', tagline: 'Fight other players. Last survivor wins.', color: 0xff5a4a, x: -15 },
+  { id: 'teams', name: 'TEAM BATTLE', tagline: 'Red against blue. No friendly fire. First team to 3 rounds.', color: 0x4fc3ff, x: -5 },
+  { id: 'gungame', name: 'GUN GAME', tagline: 'Get kills, upgrade your weapon, reach the final weapon first.', color: 0xffc83d, x: 5 },
+  { id: 'sandbox', name: 'SANDBOX', tagline: 'Practice with weapons and test your damage.', color: 0xa06bff, x: 15 },
 ];
 const hex = (c) => '#' + c.toString(16).padStart(6, '0');
 

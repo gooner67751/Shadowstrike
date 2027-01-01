@@ -27,6 +27,7 @@ import { SandboxStats } from '../../shared/sandboxStats.js';
 import { showScoreboard } from './ui/Scoreboard.js';
 import { setupGuide } from './ui/Guide.js';
 import { Vote } from './ui/Vote.js';
+import { TeamHud } from './ui/TeamHud.js';
 import { Feedback } from './ui/Feedback.js';
 import { DmHud } from './ui/DmHud.js';
 import { Net } from './net/Net.js';
@@ -186,6 +187,7 @@ try {
   const lobbyScene = new THREE.Scene();
   const lobby = buildLobby(lobbyScene, { loadout: profile.loadout, username: profile.username, stats: profile.stats });
   const MODES = {
+    teams: { name: 'TEAM BATTLE', note: 'two teams, last team standing' },
     deathmatch: { name: 'DEATHMATCH', note: 'offline practice with stand-in targets' },
     gungame: { name: 'GUN GAME', note: 'offline practice with stand-in targets' },
     sandbox: { name: 'SANDBOX', note: 'infinite ammo, free weapon swaps, live damage stats' },
@@ -196,6 +198,7 @@ try {
   // Rules live in shared/modes/Deathmatch.js (pure, server-ready). Until real players exist (M7) the opponents are
   // stationary stand-in dummies: they do NOT move or shoot. They only exist so rounds, kills and spawns can be played.
   const dmHud = new DmHud();
+  const teamHud = new TeamHud();
   const vote = new Vote({ release: () => document.exitPointerLock?.(), resume: () => input.requestLock() });
   dmHud.streaks.onAnnounce = (level) => sfx.streak(level);
   setupGuide();
@@ -491,7 +494,7 @@ try {
 
   function stopOnline() {
     if (net) net.close();
-    vote.reset();
+    vote.reset(); teamHud.reset();
     // nothing from this match may follow the player out of it
     summary = null; ratingNote = ''; netReload = false; netDash = false; hud.blindT = 0; hud.setDead(false); spec.reset();
     net = null; onlineState = null; netGen++; remote.clear(); remote.targets.length = 0; pickupVis.clear(); hud.setArmor(0); gren.clear(); grenadeSim.clear();
@@ -536,7 +539,7 @@ try {
       dead = false; deathT = 0; healLeft = 0; health.reset(); hud.setDead(false); spec.reset();
       weapons.setLoadout(m.loadout, t()); weapons.recoil.reset();
     });
-    n.on('spectate', () => { dead = true; deathAt = t(); deathT = 0; spec.start(null, n.id, othersKnown(), othersAlive()); hud.setDead(true, 0, 'JOINED MID-ROUND. WATCHING UNTIL THE NEXT ROUND'); });
+    n.on('spectate', (msg) => { dead = true; deathAt = t(); deathT = 0; spec.start(null, n.id, othersKnown(), othersAlive()); hud.setDead(true, 0, msg?.why || 'JOINED MID-ROUND. WATCHING UNTIL THE NEXT ROUND'); });
     n.on('hp', (m) => {
       if (m.hp < health.hp) { hud.damageFlash(clamp(0.35 + (health.hp - m.hp) / 60, 0.35, 1)); flinchRoll = (Math.random() - 0.5) * 0.12; flinchPitch = 0.03; sfx.hurt(); }
       if (m.ev) hud.toast('ARMOR BLOCKED', 700);
@@ -556,6 +559,7 @@ try {
     n.on('pk', (m) => {
       sfx.pickup();
       if (m.type === 'armor') { hud.setArmor(m.armor); hud.toast(`+ARMOR  (${m.armor}/5)`); }
+      else if (m.type === 'util') { weapons.setWeapon(m.slot, m.id, t()); hud.toast(`+${m.name.toUpperCase()}  (PRESS ${m.slot})`, 2000); }
       else if (m.type === 'grenade') { const ws = weapons.slots[m.slot]; if (ws) ws.mag = 1; hud.toast(`+${(m.name || 'GRENADE').toUpperCase()}`); }
       else { const ws = weapons.slots[m.slot]; if (ws) ws.reserve = Math.min(ws.def.reserve, ws.reserve + m.amount); hud.toast(`+${m.amount} AMMO`); }
     });
@@ -573,7 +577,7 @@ try {
     });
     n.on('rating', (m) => { profile.rating = m.rating; profile.games = m.games; profile.peak = Math.max(profile.peak || 0, m.rating); saveProfile(profile); ratingNote = `RATING ${m.rating} (${m.delta >= 0 ? '+' : ''}${m.delta})  -  PLACE ${m.place}/${m.of}  -  ${m.rounds ?? 0} ${seriesLabel()} WON`; });
     n.on('summary', (m) => { summary = m; });
-    n.on('weapon', (m) => { weapons.setWeapon(1, m.id, t()); weapons.setWeapon(2, null, t()); if (weapons.slot !== 1) weapons.switchTo(1, t()); weapons.refillAll(); });
+    n.on('weapon', (m) => { weapons.setWeapon(1, m.id, t()); weapons.setWeapon(2, null, t()); if (weapons.slot !== 1) weapons.switchTo(1, t()); });
     n.on('ev', (m) => {
       const e = m.e;
       if (e.type === 'elimination') {
@@ -601,6 +605,8 @@ try {
     n.on('votes', (m) => { vote.counts = m.counts; });
     n.on('map', (m) => { if (onlineState) onlineState.voting = 0; vote.finish(MAP_NAMES[m.map]); arena.setMap(m.map); hud.toast(`MAP: ${MAP_NAMES[m.map]}`, 3000); });
     for (const why of ['kicked', 'replaced']) n.on(why, () => { if (net !== n) return; netNotice = why === 'kicked' ? 'REMOVED FOR BEING INACTIVE' : 'YOU JOINED AGAIN ELSEWHERE'; netNoticeUntil = last + 6; enterLobby(); });
+    n.on('teams', (m) => { teamHud.info = m; });
+    n.on('protect', (m) => teamHud.protect(m.s));
     n.on('snap', (m) => { gren.syncProjectiles(m.gr || []); onlineState = m.state; dmFrozen = m.state.phase === 'countdown'; remote.sync(m.players, n.id); });
     n.on('close', () => {
       if (mode !== 'match' || net !== n) return;
@@ -631,6 +637,10 @@ try {
       dummies.forEach((d) => { d.group.visible = false; });        // the range dummies are for the practice modes
       dmHud.show(true);
       startOnline(now);
+    } else if (id === 'teams') {
+      dummies.forEach((d) => { d.group.visible = false; });
+      dmHud.show(true);
+      startOnline(now, 'teams');
     } else if (id === 'gungame') {
       dummies.forEach((d) => { d.group.visible = false; });
       dmHud.show(true);
@@ -875,6 +885,7 @@ try {
       remote.update(dt, now); pickupVis.update(dt);
       const voting = onlineState?.voting || 0;
       if (onlineState?.votes) vote.counts = onlineState.votes;
+      teamHud.update(net.id, remote.map);
       vote.render(voting, MAP_NAMES, (map) => net?.send({ t: 'vote', map }));
       if (onlineState) { netMode === 'gungame' ? dmHud.setGunGame(onlineState, net.id, GG_NAMES) : dmHud.setState(onlineState, net.id); dmHud.showBoard(input.isDown('Tab')); }
     }
