@@ -51,6 +51,9 @@ export class Chat {
   }
   system(text) { this._line(null, text, false); }
 
+  /** "X CHAT" and connection notices: only the newest one stays in the log. */
+  notice(text) { for (const old of [...this.log.children]) if (old.dataset?.notice) old.remove(); this._line(null, text, false); const row = this.log.lastChild; if (row?.dataset) row.dataset.notice = '1'; }
+
   _line(name, text, me, tags) {
     try {                                                         // a chat problem must never break the game
     const row = document.createElement('div'); row.className = 'chat-line' + (name === null ? ' sys' : '') + (me ? ' me' : '');

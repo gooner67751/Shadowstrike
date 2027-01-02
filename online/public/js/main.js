@@ -440,14 +440,14 @@ try {
     let said = false;
     n.connectRetry({ mode: 'lobby', name: profile.username, loadout: profile.loadout, token: getToken() }, {
       stillWanted: () => gen === lobbyGen && mode === 'lobby',
-      onStatus: (attempt, secs, slow) => { if (!said && (slow || secs > 6)) { said = true; chat.system('CONNECTING... THE FREE SERVER SLEEPS WHEN IDLE AND CAN TAKE UP TO A MINUTE TO WAKE UP.'); } },
+      onStatus: (attempt, secs, slow) => { if (!said && (slow || secs > 6)) { said = true; chat.notice('CONNECTING... THE FREE SERVER SLEEPS WHEN IDLE AND CAN TAKE UP TO A MINUTE TO WAKE UP.'); } },
     }).then((w) => {
       if (gen !== lobbyGen || mode !== 'lobby') { n.close(); return; }
       lobbyNet = n; idleOut = false;
       for (const why of ['kicked', 'replaced']) n.on(why, () => { idleOut = true; lobbyNet = null; lobbyRemote.clear(); n.close(); chat.system(why === 'kicked' ? 'REMOVED FOR BEING INACTIVE. PRESS ANY KEY TO REJOIN.' : 'THIS TAB JOINED AGAIN ELSEWHERE.'); });
-      if (!serverProfile) syncProfile(); lobbyRemote.sync(w.players || [], n.id); chat.myId = n.id; n.on('chat', (m) => chat.receive(m)); chat.system('LOBBY CHAT: EVERYONE IN THE LOBBY SEES WHAT YOU TYPE. PRESS ENTER TO TALK.');
+      if (!serverProfile) syncProfile(); lobbyRemote.sync(w.players || [], n.id); chat.myId = n.id; n.on('chat', (m) => chat.receive(m)); chat.notice('LOBBY CHAT: EVERYONE IN THE LOBBY SEES WHAT YOU TYPE. PRESS ENTER TO TALK.');
       n.on('close', () => { if (lobbyNet === n) { lobbyNet = null; lobbyRemote.clear(); setTimeout(() => { if (mode === 'lobby' && !lobbyNet) startLobbyNet(); }, 3000); } });
-    }).catch(() => { if (gen === lobbyGen && mode === 'lobby') { chat.system(`CAN'T REACH THE ONLINE LOBBY (${Net.diagText()}). RETRYING...`); setTimeout(() => { if (gen === lobbyGen && mode === 'lobby' && !lobbyNet) startLobbyNet(); }, 8000); } });
+    }).catch(() => { if (gen === lobbyGen && mode === 'lobby') { chat.notice(`CAN'T REACH THE ONLINE LOBBY (${Net.diagText()}). RETRYING...`); setTimeout(() => { if (gen === lobbyGen && mode === 'lobby' && !lobbyNet) startLobbyNet(); }, 8000); } });
   }
 
   function enterLobby() {
@@ -520,7 +520,7 @@ try {
       $('mode-label').textContent = `${MODES[which].name}  -  ${party ? 'PARTY' : 'ONLINE'}${n.transport === 'http' ? ' (COMPAT MODE)' : ''}`;
       if (n.transport === 'http') hud.toast('YOUR NETWORK BLOCKS WEBSOCKETS: USING COMPATIBILITY MODE (A BIT LAGGIER)', 4000);
       arena.setMap(w.map || 0, w.scale || 1);
-      wireNet(n); chat.myId = n.id; n.on('chat', (m) => chat.receive(m)); chat.system(`${party ? 'PARTY' : MODES[which].name} CHAT: EVERYONE IN THIS ROOM SEES IT. PRESS ENTER TO TALK.`);
+      wireNet(n); chat.myId = n.id; n.on('chat', (m) => chat.receive(m)); chat.notice(`${party ? 'PARTY' : MODES[which].name} CHAT: EVERYONE IN THIS ROOM SEES IT. PRESS ENTER TO TALK.`);
       remote.sync(w.players, n.id); pickupVis.sync(w.pickups || []);
     }).catch((e) => {
       if (gen !== netGen || mode !== 'match') return;
