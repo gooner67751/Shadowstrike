@@ -1,6 +1,7 @@
 // "How to Play" panel: shown on the first visit, reopened from the menu. The on-screen instructions it replaces are hidden.
 const SECTIONS = [
   ['The goal', 'Walk into a glowing portal. Deathmatch: be the last one standing, first to 3 rounds wins. Team Battle: red against blue, first team to 3 rounds. Gun Game: every kill heals you and gives you a new weapon, finish them all to win. Sandbox: practice.'],
+  ['Online', 'Vote for a map before each match. Everyone is protected for the first 5 seconds of a round. Gun Game: red and blue boxes give you a gadget (keys 3 and 4).'],
   ['Move', 'W A S D move · Mouse look · Space jump · E dash · Ctrl or C crouch (also silences your steps)'],
   ['Fight', 'Left click shoot · Shift aim · R reload · 1 2 weapons · 3 4 gadgets · Q or wheel swap · Tab standings'],
   ['Menus', 'F loadout (at the lobby station) · K settings (lobby) · Esc pause · P private party (online)'],

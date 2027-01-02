@@ -505,7 +505,10 @@ try {
   function startOnline(now, which = 'deathmatch') {
     const party = pendingParty; pendingParty = null;
     const gen = ++netGen;
-    const offline = (why) => (which === 'gungame' ? startOfflineGg : startOfflineDm)(performance.now() / 1000, why);
+    const offline = (why) => {
+      if (which !== 'teams') { (which === 'gungame' ? startOfflineGg : startOfflineDm)(performance.now() / 1000, why); return; }
+      enterLobby(); netNotice = `TEAM BATTLE NEEDS THE ONLINE SERVER (${why}). TRY AGAIN IN A MINUTE.`; netNoticeUntil = last + 8;
+    };
     let n;
     try { n = new Net(); } catch (e) { offline('no network'); return; }
     netMode = which;
@@ -616,6 +619,7 @@ try {
   }
 
   function enterMatch(id, now) {
+    dmHud.modeName = id === 'teams' ? 'TEAM BATTLE' : 'DEATHMATCH';
     arena.setMap(0);
     dmHud.streaks.reset();
     stopLobbyNet(); stopOnline();

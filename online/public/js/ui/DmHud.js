@@ -36,7 +36,7 @@ export class DmHud {
       cls = s.winnerId == null ? 'draw' : won ? 'win' : 'lose';
       const why = s.reason === 'time' ? 'TIME UP - MOST ELIMINATIONS' : s.reason === 'last_survivor' ? 'LAST ONE STANDING' : 'NOBODY SURVIVED';
       html = s.final ? `<b>${won ? 'VICTORY' : 'DEFEAT'}</b><small>${esc(why)}</small>` + finalHtml(won, s, s.winnerName) : `<b>${s.winnerId == null ? 'DRAW' : won ? 'VICTORY' : 'DEFEAT'}</b><small>${esc(why)}${s.winnerName && !won ? ' - ' + esc(s.winnerName) + ' wins' : ''}</small><small>NEXT ROUND IN ${s.nextIn}</small>`;
-    } else if (s.phase === 'waiting') { cls = 'wait'; html = waitHtml('DEATHMATCH', s); }
+    } else if (s.phase === 'waiting') { cls = 'wait'; html = waitHtml(this.modeName || 'DEATHMATCH', s); }
     if (this._cache.bannerHtml !== html) { this._cache.bannerHtml = html; this.el.banner.innerHTML = html; }
     this.el.banner.className = cls;
     this._board(s, myId);
