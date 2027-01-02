@@ -211,7 +211,7 @@ export class Bot extends Dummy {
         const up = 0.55, speed = Math.sqrt(dist * GRAVITY / Math.sin(2 * up)), power = (speed - THROW_MIN) / (THROW_MAX - THROW_MIN);
         const dx = (pos[0] - b.pos[0]) / dist, dz = (pos[2] - b.pos[2]) / dist;
         if (ctx.world.raycast(eye, [dx * Math.cos(up), Math.sin(up), dz * Math.cos(up)], 4)) continue;   // would bounce back at us
-        g.used = true; ctx.onThrow(this, kind, eye, [dx * Math.cos(up), Math.sin(up), dz * Math.cos(up)], power); return;
+        g.thrown = (g.thrown || 0) + 1; g.used = g.thrown >= 3; ctx.onThrow(this, kind, eye, [dx * Math.cos(up), Math.sin(up), dz * Math.cos(up)], power); return;
       }
     }
   }

@@ -19,7 +19,7 @@ import { LoadoutUI } from './ui/LoadoutUI.js';
 import { PRIMARIES, SECONDARIES, DEFAULT_LOADOUT } from '../../shared/weapons.js';
 import { Deathmatch, assignSpawns } from '../../shared/modes/Deathmatch.js';
 import { GunGame, GG_LADDER } from '../../shared/modes/GunGame.js';
-import { getWeapon } from '../../shared/weapons.js';
+import { getWeapon, ggWeapon } from '../../shared/weapons.js';
 import { SandboxStats } from '../../shared/sandboxStats.js';
 import { Bot, NavGrid, skillFor } from './ai/Bot.js';
 import { Pickups, findPickupSpots, evadeChance, PICKUPS, GG_PICKUPS, DROP_UTILITIES } from '../../shared/pickups.js';
@@ -228,7 +228,7 @@ try {
   };
   const botsIn = () => (dm || gg)?.players;
   function armBot(b) {
-    if (gg) { b.arm(getWeapon(gg.weaponFor(b.id))); return; }   // gun game: ladder weapon only, like you
+    if (gg) { b.arm(ggWeapon(gg.weaponFor(b.id))); return; }   // gun game: ladder weapon only, like you
     const main = pick(PRIMARIES.filter((w) => !w.grapple));
     const gear = [pick(['knife', 'med_kit', 'shockwave_grenade', 'vortex_grenade', 'grappling_hook']), pick(['frag_grenade', 'smoke_grenade', 'flash_grenade', 'incendiary_grenade'])];
     b.arm(getWeapon(Math.random() < 0.15 ? 'ricochet' : main.id), gear.map(getWeapon));
@@ -237,7 +237,7 @@ try {
   function spawnBot(b, s) { protect(b); b.skill = matchSkill; b.armor = 0; armBot(b); b.spawnAt(s, arena.world); }
 
   function resetItems() { grenadeSim.clear(); gren.clear(); pickups.reset(pickupClock); pickupVis.clear(); pickupVis.sync(pickups.list()); armor = 0; hud.setArmor(0); }
-  const thrownSlot = () => [4, 3].map((n) => weapons.slots[n]).find((w) => w?.def.grenade && w.mag < 1);
+  const thrownSlot = () => [4, 3].map((n) => weapons.slots[n]).find((w) => w?.def.grenade && w.mag < w.def.mag);
   const lowSlot = () => [1, 2].map((n) => weapons.slots[n]).find((w) => w && Number.isFinite(w.def.reserve) && w.reserve < w.def.reserve);
   function stepPickups(dt) {
     let changed = pickups.update(pickupClock += dt);
@@ -246,7 +246,7 @@ try {
       if (it) {
         if (it.type === 'armor') { hud.setArmor(++armor); hud.toast(`+ARMOR  (${armor}/5)`); }
         else if (DROP_UTILITIES[it.type]) { const { slot, ids } = DROP_UTILITIES[it.type], id = pick(ids); weapons.setWeapon(slot, id, last); hud.toast(`+${getWeapon(id).name.toUpperCase()}  (PRESS ${slot})`, 2000); }
-        else if (it.type === 'grenade') { thrownSlot().mag = 1; hud.toast('+GRENADE'); }
+        else if (it.type === 'grenade') { thrownSlot().mag++; hud.toast('+GRENADE'); }
         else { const w = lowSlot(); w.reserve = Math.min(w.def.reserve, w.reserve + PICKUPS.ammo.amount); hud.toast('+AMMO'); }
         pickups.take(it.id, pickupClock); sfx.pickup(); changed = true;
       }
@@ -339,7 +339,7 @@ try {
   // Gun Game: the weapon is dictated by your ladder level; slot 2 stays empty.
   function ggGiveWeapon(now) {
     const id = gg.weaponFor(ME_ID);
-    weapons.setWeapon(1, id, now); weapons.setWeapon(2, null, now);
+    weapons.setWeapon(1, id, now, ggWeapon(id)); weapons.setWeapon(2, null, now);
     if (weapons.slot !== 1) weapons.switchTo(1, now);
     weapons.refillAll();
   }
@@ -560,7 +560,7 @@ try {
 
   function respawn(now) {
     dead = false; deathT = 0; healLeft = 0;
-    if (gg) { const s = arena.dmSpawns[Math.floor(Math.random() * arena.dmSpawns.length)]; player.spawn(s.x, s.y, s.z, s.yaw); weapons.setWeapon(1, gg.weaponFor(ME_ID), now); }
+    if (gg) { const s = arena.dmSpawns[Math.floor(Math.random() * arena.dmSpawns.length)]; player.spawn(s.x, s.y, s.z, s.yaw); weapons.setWeapon(1, gg.weaponFor(ME_ID), now, ggWeapon(gg.weaponFor(ME_ID))); }
     else spawnPlayer();
     health.reset();
     weapons.refillAll();
