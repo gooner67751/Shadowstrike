@@ -129,7 +129,7 @@ export class Bot extends Dummy {
     const want_ = knife && t && flat(t.pos, b.pos) < 2.4 ? knife.def : this.main;
     if (want_ !== this.def) { this.def = want_; this.cool = 0.3; this.burst = 0; }
     const def = this.def, melee = !!def.melee;
-    if ((this.gadgetT -= dt) <= 0 && ctx.active) { this.gadgetT = 1.5; if (Math.random() < this.skill.gadget) this.useGadget(ctx, t, eye); }
+    if ((this.gadgetT -= dt) <= 0 && ctx.active && !ctx.holdFire) { this.gadgetT = 1.5; if (Math.random() < this.skill.gadget) this.useGadget(ctx, t, eye); }
     const cmd = { forward: 0, right: 0, jump: false, dash: false, crouch: false, speedMult: def.moveMult ?? 1 };
     if (this.reloading > 0 && (this.reloading -= dt) <= 0) this.mag = def.mag;
     this.cool -= dt;
@@ -158,7 +158,7 @@ export class Bot extends Dummy {
       cmd.right = melee ? 0 : this.strafe;
       // shooting
       const reach = melee ? (def.range.max ?? 2.2) : def.range.max;
-      if (ctx.active && this.seenFor >= this.skill.react && this.cool <= 0 && this.reloading <= 0 && Math.abs(dYaw) < 0.25 && d <= reach) this.shoot(ctx, eye);
+      if (ctx.active && !ctx.holdFire && this.seenFor >= this.skill.react && this.cool <= 0 && this.reloading <= 0 && Math.abs(dYaw) < 0.25 && d <= reach) this.shoot(ctx, eye);
       if ((hurt || this.reloading > 0) && !melee) goal = 'cover';
     } else if (this.lastSeen) goal = this.lastSeen;
     else goal = 'patrol';

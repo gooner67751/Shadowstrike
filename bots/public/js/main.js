@@ -289,6 +289,7 @@ try {
     if (phase === 'live' && wasPhase === 'countdown') { safeUntil = last + 5; hud.toast('SPAWN PROTECTION: 5s', 5000); }
     wasPhase = phase;
     botCtx.active = !dmFrozen && (dm || gg)?.phase === 'live';
+    botCtx.holdFire = last < safeUntil;   // move, but don't shoot, during spawn protection
     if (dm || gg) stepPickups(dt);
     for (const b of dmBots) {
       if (!botsIn()?.has(b.id)) continue;
@@ -601,7 +602,10 @@ try {
     last = now;
     if (mode === 'lobby') { lobbyFrame(now, dt); return; }
 
-    if ((dm || gg) && !input.locked) dt = 0;   // pausing freezes the whole match
+    if ((dm || gg) && !input.locked) {   // pausing freezes the whole match, countdowns included
+      deathAt += dt; safeUntil += dt; for (const bot of dmBots) bot.deadAt += dt;
+      dt = 0;
+    }
 
     const ws = weapons.current;
     const def = ws?.def;
