@@ -266,3 +266,16 @@ export class CollisionWorld {
     return best;
   }
 }
+
+/** How big the map should be for a number of players: 6 is normal size, clamped so ramps stay climbable. */
+export const sizeFor = (players) => Math.max(0.85, Math.min(1.25, 1 + (players - 6) * 0.06));
+
+/** Stretch a map's floor plan. Heights stay the same, so every jump still works. */
+export function scaleMap(map, s) {
+  const xz = (v) => [v[0] * s, v[1], v[2] * s];
+  return {
+    boxes: map.boxes.map((b) => ({ ...b, min: xz(b.min), max: xz(b.max) })),
+    ramps: map.ramps.map((r) => ({ ...r, low: r.low * s, len: r.len * s, aMin: r.aMin * s, aMax: r.aMax * s, cMin: r.cMin * s, cMax: r.cMax * s })),
+    dmSpawns: map.dmSpawns.map((p) => ({ ...p, x: p.x * s, z: p.z * s })),
+  };
+}

@@ -519,7 +519,7 @@ try {
       net = n; onlineState = w.state; dmFrozen = w.state.phase === 'countdown';
       $('mode-label').textContent = `${MODES[which].name}  -  ${party ? 'PARTY' : 'ONLINE'}${n.transport === 'http' ? ' (COMPAT MODE)' : ''}`;
       if (n.transport === 'http') hud.toast('YOUR NETWORK BLOCKS WEBSOCKETS: USING COMPATIBILITY MODE (A BIT LAGGIER)', 4000);
-      arena.setMap(w.map || 0);
+      arena.setMap(w.map || 0, w.scale || 1);
       wireNet(n); chat.myId = n.id; n.on('chat', (m) => chat.receive(m)); chat.system(`${party ? 'PARTY' : MODES[which].name} CHAT: EVERYONE IN THIS ROOM SEES IT. PRESS ENTER TO TALK.`);
       remote.sync(w.players, n.id); pickupVis.sync(w.pickups || []);
     }).catch((e) => {
@@ -603,7 +603,7 @@ try {
     n.on('push', (m) => player.startShove(m.g, m.dist, m.speed));
     n.on('flash', (m) => hud.blind(m.s));
     n.on('votes', (m) => { vote.counts = m.counts; });
-    n.on('map', (m) => { if (onlineState) onlineState.voting = 0; vote.finish(MAP_NAMES[m.map]); arena.setMap(m.map); hud.toast(`MAP: ${MAP_NAMES[m.map]}`, 3000); });
+    n.on('map', (m) => { if (onlineState) onlineState.voting = 0; vote.finish(MAP_NAMES[m.map]); arena.setMap(m.map, m.scale || 1); if (m.counts) hud.toast(`MAP: ${MAP_NAMES[m.map]}`, 3000); });
     for (const why of ['kicked', 'replaced']) n.on(why, () => { if (net !== n) return; netNotice = why === 'kicked' ? 'REMOVED FOR BEING INACTIVE' : 'YOU JOINED AGAIN ELSEWHERE'; netNoticeUntil = last + 6; enterLobby(); });
     n.on('teams', (m) => { teamHud.info = m; });
     n.on('protect', (m) => teamHud.protect(m.s));
