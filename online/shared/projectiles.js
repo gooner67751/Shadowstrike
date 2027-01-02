@@ -4,12 +4,12 @@
 // caller through `hooks`, so each host applies it with its own rules.
 
 export const GRENADES = {
-  frag:       { name: 'Frag Grenade',       fuse: 2.4, radius: 9,   rays: 1200, perRay: 4.5, maxDamage: 320, selfMult: 0.5, color: 0x5a7d3a },
-  shockwave:  { name: 'Shockwave Grenade',  fuse: 1.6, radius: 18,  shove: 10, speed: 32, color: 0x4cc9f0 },       // the vortex, reversed
-  vortex:     { name: 'Vortex Grenade',     fuse: 1.8, radius: 18,  pull: 10, speed: 32, color: 0x9b5de5 },
-  smoke:      { name: 'Smoke Grenade',      fuse: 1.2, radius: 4.5, duration: 9, color: 0x9aa3b2 },
-  flash:      { name: 'Flash Grenade',      fuse: 1.3, radius: 30,  maxBlind: 3.5, color: 0xf2f2f2 },
-  incendiary: { name: 'Incendiary Grenade', fuse: 3.0, radius: 3.2, duration: 6, dps: 9, tick: 1 / 3, burn: 4, onImpact: true, color: 0xff7a1a },   // standing in the fire sets you alight: you keep burning for `burn` s after leaving it
+  frag:       { name: 'Frag Grenade',       fuse: 1.4, radius: 11,   rays: 1200, perRay: 7, maxDamage: 400, selfMult: 0.5, color: 0x5a7d3a },
+  shockwave:  { name: 'Shockwave Grenade',  fuse: 1.0, radius: 18,  shove: 14, speed: 32, color: 0x4cc9f0 },       // the vortex, reversed
+  vortex:     { name: 'Vortex Grenade',     fuse: 1.1, radius: 18,  pull: 14, speed: 32, color: 0x9b5de5 },
+  smoke:      { name: 'Smoke Grenade',      fuse: 0.8, radius: 8, duration: 9, color: 0x9aa3b2 },
+  flash:      { name: 'Flash Grenade',      fuse: 0.8, radius: 30,  maxBlind: 5, color: 0xf2f2f2 },
+  incendiary: { name: 'Incendiary Grenade', fuse: 2.0, radius: 4.5, duration: 6, dps: 30, tick: 1 / 3, burn: 4, onImpact: true, color: 0xff7a1a },   // standing in the fire sets you alight: you keep burning for `burn` s after leaving it
 };
 
 import { rayHitbox, playerHitboxes } from './combat.js';
@@ -17,7 +17,7 @@ import { rayHitbox, playerHitboxes } from './combat.js';
 export const GRAVITY = 18;
 export const THROW_SPEED = 16;                  // the old fixed throw (about 40% power)
 export const THROW_MIN = 1.2, THROW_MAX = 36;   // power 0 barely leaves your hand (about 1 m), power 1 goes far
-export const THROW_CHARGE = 1.2;                // seconds of holding the button to reach full power
+export const THROW_CHARGE = 0.55;                // seconds of holding the button to reach full power
 export const throwSpeed = (power) => THROW_MIN + (THROW_MAX - THROW_MIN) * Math.min(1, Math.max(0, power));
 const R = 0.12;           // grenade radius
 const REST = 0.45;        // bounciness

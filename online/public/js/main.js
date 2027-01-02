@@ -22,7 +22,7 @@ import { LoadoutUI } from './ui/LoadoutUI.js';
 import { PRIMARIES, SECONDARIES, DEFAULT_LOADOUT } from '../../shared/weapons.js';
 import { Deathmatch, assignSpawns } from '../../shared/modes/Deathmatch.js';
 import { GunGame, GG_LADDER } from '../../shared/modes/GunGame.js';
-import { getWeapon } from '../../shared/weapons.js';
+import { getWeapon, ggWeapon } from '../../shared/weapons.js';
 import { SandboxStats } from '../../shared/sandboxStats.js';
 import { showScoreboard } from './ui/Scoreboard.js';
 import { setupGuide } from './ui/Guide.js';
@@ -563,7 +563,7 @@ try {
       sfx.pickup();
       if (m.type === 'armor') { hud.setArmor(m.armor); hud.toast(`+ARMOR  (${m.armor}/5)`); }
       else if (m.type === 'util') { weapons.setWeapon(m.slot, m.id, t()); hud.toast(`+${m.name.toUpperCase()}  (PRESS ${m.slot})`, 2000); }
-      else if (m.type === 'grenade') { const ws = weapons.slots[m.slot]; if (ws) ws.mag = 1; hud.toast(`+${(m.name || 'GRENADE').toUpperCase()}`); }
+      else if (m.type === 'grenade') { const ws = weapons.slots[m.slot]; if (ws) ws.mag = Math.min(ws.def.mag, ws.mag + 1); hud.toast(`+${(m.name || 'GRENADE').toUpperCase()}`); }
       else { const ws = weapons.slots[m.slot]; if (ws) ws.reserve = Math.min(ws.def.reserve, ws.reserve + m.amount); hud.toast(`+${m.amount} AMMO`); }
     });
     n.on('correct', (m) => { player.pos[0] = m.x; player.pos[1] = m.y; player.pos[2] = m.z; player.vel[0] = player.vel[1] = player.vel[2] = 0; });
@@ -580,7 +580,7 @@ try {
     });
     n.on('rating', (m) => { profile.rating = m.rating; profile.games = m.games; profile.peak = Math.max(profile.peak || 0, m.rating); saveProfile(profile); ratingNote = `RATING ${m.rating} (${m.delta >= 0 ? '+' : ''}${m.delta})  -  PLACE ${m.place}/${m.of}  -  ${m.rounds ?? 0} ${seriesLabel()} WON`; });
     n.on('summary', (m) => { summary = m; });
-    n.on('weapon', (m) => { weapons.setWeapon(1, m.id, t()); weapons.setWeapon(2, null, t()); if (weapons.slot !== 1) weapons.switchTo(1, t()); });
+    n.on('weapon', (m) => { weapons.setWeapon(1, m.id, t(), ggWeapon(m.id)); weapons.setWeapon(2, null, t()); if (weapons.slot !== 1) weapons.switchTo(1, t()); });
     n.on('ev', (m) => {
       const e = m.e;
       if (e.type === 'elimination') {

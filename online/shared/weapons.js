@@ -20,6 +20,9 @@ function def(w) {
   };
   d.range = { max: 300, ...w.range };
   d.fire = { burstCount: 1, burstRpm: 0, ...w.fire };
+  d.spread = { ...w.spread };                                   // all guns: half the spread
+  for (const k of ['hip', 'ads', 'perShot', 'max', 'move', 'air']) d.spread[k] = w.spread[k] / 2;
+  if (d.pelletSpread) d.pelletSpread /= 2;
   REGISTRY.set(d.id, d);
   return d;
 }
@@ -76,10 +79,10 @@ def({
   id: 'shotgun', name: 'Shotgun', cls: 'Pump Shotgun', slot: SLOT.PRIMARY,
   desc: 'Devastating up close. Nine pellets per shot.',
   fire: { mode: 'semi', rpm: 75 },
-  damage: 13, pellets: 9, pelletSpread: 3.2, headMult: 1.3,
-  range: { falloffStart: 6, falloffEnd: 20, minMult: 0.15, max: 80 },
+  damage: 29, pellets: 9, pelletSpread: 3.2, headMult: 1.3,
+  range: { falloffStart: 3.5, falloffEnd: 18, minMult: 0.1, max: 80 },
   mag: 6, reserve: 30,
-  reload: { type: 'shell', time: 0, startTime: 0.45, shellTime: 0.55, endTime: 0.3 }, equipTime: 0.6,
+  reload: { type: 'shell', time: 0, startTime: 0.38, shellTime: 0.44, endTime: 0.3 }, equipTime: 0.6,
   spread: { hip: 5.5, ads: 3.8, perShot: 0, max: 5.5, recover: 6, move: 1.5, air: 2.5 },
   recoil: { pitch: 4.2, pitchRand: 0.2, yaw: 0.8, recover: 6, delay: 0.1, adsMult: 0.8 },
   ads: { fov: 60, time: 0.2, speedMult: 0.8, sens: 0.9, scope: false },
@@ -99,7 +102,7 @@ def({
   id: 'sniper', name: 'Sniper Rifle', cls: 'Bolt-Action Sniper', slot: SLOT.PRIMARY,
   desc: 'One headshot kills. Scope in for pinpoint accuracy.',
   fire: { mode: 'semi', rpm: 48 },
-  damage: 82, headMult: 2.5,
+  damage: 82, headMult: 3.2,
   range: { falloffStart: 500, falloffEnd: 600, minMult: 1, max: 600 },
   mag: 5, reserve: 20, reload: { type: 'mag', time: 3.2, emptyTime: 3.4 }, equipTime: 0.8,
   spread: { hip: 7, ads: 0.03, perShot: 3, max: 7, recover: 4, move: 4, air: 8 },
@@ -325,7 +328,7 @@ const grenadeDef = (id, name, slot, kind, desc, color) => defUtil({
   id, name, cls: 'Grenade', slot, grenade: { kind }, desc,
   fire: { mode: 'semi', rpm: 60 }, damage: 0, headMult: 1,
   range: { falloffStart: 50, falloffEnd: 100, minMult: 1, max: 1 },
-  mag: 1, reserve: 0, equipTime: 0.45,
+  mag: 3, reserve: 0, equipTime: 0.45,   // three throws per life
   spread: NO_SPREAD, recoil: { pitch: 0.4, pitchRand: 0, yaw: 0, recover: 12, delay: 0.05, adsMult: 1 },
   ads: { fov: 80, time: 0.1, speedMult: 1, sens: 1, scope: false },
   moveMult: 1.0, sound: 'knife',
@@ -334,12 +337,12 @@ const grenadeDef = (id, name, slot, kind, desc, color) => defUtil({
     parts: [C(0.032, 0.09, 0, 0, -0.12, color), C(0.024, 0.03, 0, 0.055, -0.12, 0x23272f), B(0.006, 0.012, 0.05, 0.02, 0.07, -0.12, 0xc9d1de), B(0.045, 0.012, 0.012, 0, 0, -0.12, 0x14161b)],
   },
 });
-grenadeDef('shockwave_grenade', 'Shockwave Grenade', SLOT.UTILITY_1, 'shockwave', 'After 1.6 s it shoves every player within 18 m 10 m straight away from it (you too). The vortex, reversed. One per life.', 0x4cc9f0);
-grenadeDef('vortex_grenade', 'Vortex Grenade', SLOT.UTILITY_1, 'vortex', 'A reversed shockwave: after 1.8 s it sucks players within 18 m toward it. Anyone within 10 m is pulled right onto it; anyone farther is pulled 10 m closer. One per life.', 0x9b5de5);
-grenadeDef('frag_grenade', 'Frag Grenade', SLOT.UTILITY_2, 'frag', 'Explodes after 2.4 s and fires a burst of rays in every direction. Each ray that hits you adds damage, so standing close is deadly (up to 320) and far away barely hurts. Walls block rays. One per life.', 0x5a7d3a);
-grenadeDef('smoke_grenade', 'Smoke Grenade', SLOT.UTILITY_2, 'smoke', 'Creates a thick cloud for 9 seconds that hides what is behind it. One per life.', 0x9aa3b2);
-grenadeDef('flash_grenade', 'Flash Grenade', SLOT.UTILITY_2, 'flash', 'Blinds anyone looking at it (up to 3.5 s), including you. One per life.', 0xf2f2f2);
-grenadeDef('incendiary_grenade', 'Incendiary Grenade', SLOT.UTILITY_2, 'incendiary', 'Bursts into flames on impact. Standing in the fire sets you alight: 9 damage per second while you are in it (6 s) and for 4 s after you leave. One per life.', 0xff7a1a);
+grenadeDef('shockwave_grenade', 'Shockwave Grenade', SLOT.UTILITY_1, 'shockwave', 'After 1.6 s it shoves every player within 18 m 10 m straight away from it (you too). The vortex, reversed. Three per life.', 0x4cc9f0);
+grenadeDef('vortex_grenade', 'Vortex Grenade', SLOT.UTILITY_1, 'vortex', 'A reversed shockwave: after 1.8 s it sucks players within 18 m toward it. Anyone within 10 m is pulled right onto it; anyone farther is pulled 10 m closer. Three per life.', 0x9b5de5);
+grenadeDef('frag_grenade', 'Frag Grenade', SLOT.UTILITY_2, 'frag', 'Explodes after 2.4 s and fires a burst of rays in every direction. Each ray that hits you adds damage, so standing close is deadly (up to 320) and far away barely hurts. Walls block rays. Three per life.', 0x5a7d3a);
+grenadeDef('smoke_grenade', 'Smoke Grenade', SLOT.UTILITY_2, 'smoke', 'Creates a thick cloud for 9 seconds that hides what is behind it. Three per life.', 0x9aa3b2);
+grenadeDef('flash_grenade', 'Flash Grenade', SLOT.UTILITY_2, 'flash', 'Blinds anyone looking at it (up to 3.5 s), including you. Three per life.', 0xf2f2f2);
+grenadeDef('incendiary_grenade', 'Incendiary Grenade', SLOT.UTILITY_2, 'incendiary', 'Bursts into flames on impact. Standing in the fire sets you alight: 9 damage per second while you are in it (6 s) and for 4 s after you leave. Three per life.', 0xff7a1a);
 
 /** Utilities that can actually be used in a match. */
 export const PLAYABLE_UTILITIES = new Set(['knife', 'med_kit', 'shockwave_grenade', 'vortex_grenade', 'frag_grenade', 'smoke_grenade', 'flash_grenade', 'incendiary_grenade']);
@@ -396,4 +399,10 @@ export function validForSlot(key, id) {
   if (key === 'utility1') return getUtility(id)?.slot === SLOT.UTILITY_1;
   if (key === 'utility2') return getUtility(id)?.slot === SLOT.UTILITY_2;
   return false;
+}
+
+/** Gun Game gives secondaries a boost: 40% more damage and half again as much ammo per magazine. */
+export function ggWeapon(id) {
+  const d = getWeapon(id);
+  return d.slot === SLOT.SECONDARY ? { ...d, damage: Math.round(d.damage * 1.4), mag: Math.round(d.mag * 1.5) } : d;
 }

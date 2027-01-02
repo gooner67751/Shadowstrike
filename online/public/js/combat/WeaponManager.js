@@ -57,8 +57,8 @@ export class WeaponManager {
   }
 
   /** Replace one slot's weapon (sandbox weapon changes, gun game upgrades). */
-  setWeapon(slot, id, now = 0) {
-    this.slots[slot] = id ? new WeaponState(getWeapon(id), { infiniteReserve: this.infiniteReserve }) : null;
+  setWeapon(slot, id, now = 0, def = null) {
+    this.slots[slot] = id ? new WeaponState(def || getWeapon(id), { infiniteReserve: this.infiniteReserve }) : null;
     if (slot === this.slot) {
       this.adsT = 0; this.bloom = 0;
       this.current?.equip(now);
@@ -132,11 +132,11 @@ export class WeaponManager {
 
     // --- grenades: hold the button to charge the throw (power bar), release to throw ---
     const trig = !!intent.trigger && !ps.dead;
-    if (ws.def.grenade && (this.charging || (trig && ws.mag > 0 && ws.state === 'idle'))) {
+    if (ws.def.grenade && (this.charging || (trig && ws.mag > 0 && ws.state === 'idle' && now >= ws.nextFire))) {
       if (trig && ws.mag > 0 && !ps.dead) { this.charging = true; this.charge = Math.min(1, (this.charge || 0) + dt / THROW_CHARGE); }
       else {
         const power = this.charge || 0; this.charging = false; this.charge = 0;
-        if (!ps.dead) { const g = ws.pollFire(now, true); ws.pollFire(now, false); for (const t of g.shots) this._fire(ws, t, aim, ps, power); }
+        if (!ps.dead) { ws.prevTrigger = false; const g = ws.pollFire(now, true); ws.pollFire(now, false); for (const t of g.shots) this._fire(ws, t, aim, ps, power); }
       }
       this.recoil.update(dt, ws.def); this.bloom = Math.max(0, this.bloom - ws.def.spread.recover * dt);
       return;
