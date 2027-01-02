@@ -1,3 +1,4 @@
+import { scaleMap } from './Collision.js';
 import * as THREE from 'three';
 import { CollisionWorld } from './Collision.js';
 import { buildSky } from './Sky.js';
@@ -13,7 +14,7 @@ import { patternTexture, TILE, SURFACE } from './Textures.js';
 
 /** Half the width of the playable square (metres). The whole map is ARENA_HALF * 2 across. */
 export const ARENA_HALF = 27;
-export const MAP_NAMES = ['TOWER', 'SKYBRIDGE'];
+export const MAP_NAMES = ['TOWER', 'BRIDGE'];
 
 export function buildTestArena(scene) {
   const world = new CollisionWorld();
@@ -210,11 +211,12 @@ export function buildTestArena(scene) {
   const maps = [buildMap(0), buildMap(1)];
   const dmSpawns = [];
   /** Swap which map is shown and collided with. The same world and spawn list objects stay in use. */
-  function setMap(id) {
-    const m = maps[id] || maps[0];
+  function setMap(id, scale = 1) {
+    const base = maps[id] || maps[0], m = scaleMap(base, scale);
+    for (const other of maps) other.group.scale?.set(scale, 1, scale);
     world.boxes = m.boxes; world.ramps = m.ramps; dmSpawns.splice(0, dmSpawns.length, ...m.dmSpawns);
-    for (const other of maps) other.group.visible = other === m;
-    api.mapId = maps.indexOf(m);
+    for (const other of maps) other.group.visible = other === base;
+    api.mapId = maps.indexOf(base);
   }
 
   const sky = buildSky(scene);
