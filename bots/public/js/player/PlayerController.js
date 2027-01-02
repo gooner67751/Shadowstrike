@@ -18,7 +18,7 @@ export const PLAYER = {
   gravity: 24,
   jumpSpeed: 8.0,
   maxFall: 50,
-  stepHeight: 0.4,
+  stepHeight: 0.42,
 };
 
 const MAX_PITCH = Math.PI / 2 - 0.01;
